@@ -61,7 +61,7 @@ class ECON {
                          bool print_values = false);
 
   void dumpSettings(const std::string& filename, bool should_decompile);
-  
+
   /// print a status message to screen
   void print_status();
 
