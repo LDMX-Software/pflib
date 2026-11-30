@@ -8,6 +8,7 @@ void EcalSingleModuleMotherboard::init(lpGBT& daq_lpgbt, lpGBT& trg_lpgbt,
                                        int module_i2c_bus, int roc_mask) {
   // Setup DAQ lpGBT GPIO naming
   pflib::lpgbt::standard_config::setup_ecal_daq_gpio(daq_lpgbt);
+  pflib::lpgbt::standard_config::setup_ecal_daq_adc(daq_lpgbt);
 
   try {
     int daq_pusm = daq_lpgbt.status();

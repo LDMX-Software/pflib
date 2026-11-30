@@ -20,8 +20,15 @@ void lpGBT_ConfigTransport::write_regs(uint16_t reg,
   for (size_t i = 0; i < value.size(); i++) write_reg(i + reg, value[i]);
 }
 
+// internal inputs, lpGBT manual ADC input mux table
+// (VDDIO_MON reads ~0 V on v1 with any ADCMon bit, 10-13 respond)
+static const std::array<std::string, 16> ADC_DEFAULT_NAMES{
+    "ADC0",    "ADC1",     "ADC2",    "ADC3",      "ADC4",      "ADC5",
+    "ADC6",    "ADC7",     "EOM_DAC", "VDDIO_MON", "VDDTX_MON", "VDDRX_MON",
+    "VDD_MON", "VDDA_MON", "TEMP",    "VREF_HALF"};
+
 lpGBT::lpGBT(lpGBT_ConfigTransport& transport)
-    : tport_{transport}, gpio_{*this} {}
+    : tport_{transport}, gpio_{*this}, adc_names_{ADC_DEFAULT_NAMES} {}
 
 void lpGBT::write(const RegisterValueVector& regvalues) {
   std::vector<uint8_t> tosend;
@@ -311,6 +318,39 @@ uint16_t lpGBT::adc_resistance_read(int ipos, int current, int gain) {
   tport_.write_reg(REG_CURDAC_VALUE, 0);
 
   return value;
+}
+
+void lpGBT::adc_name_set(int ich, const std::string& name) {
+  if (ich < 0 || ich > 7) {
+    PFEXCEPTION_RAISE("OutOfRangeException",
+                      "Only external ADC inputs 0-7 can be named, not " +
+                          std::to_string(ich));
+  }
+  // a name points to one input only
+  for (int i = 0; i < 8; i++) {
+    if (adc_names_[i] == name) adc_names_[i] = ADC_DEFAULT_NAMES[i];
+  }
+  adc_names_[ich] = name.empty() ? ADC_DEFAULT_NAMES[ich] : name;
+}
+
+const std::string& lpGBT::adc_name(int ich) const {
+  if (ich < 0 || ich > 15) {
+    PFEXCEPTION_RAISE(
+        "OutOfRangeException",
+        "ADC input " + std::to_string(ich) + " out of range 0:15");
+  }
+  return adc_names_[ich];
+}
+
+int lpGBT::adc_channel(const std::string& name) const {
+  for (int i = 0; i < 16; i++) {
+    if (adc_names_[i] == name || ADC_DEFAULT_NAMES[i] == name) return i;
+  }
+  PFEXCEPTION_RAISE("ADCException", "Unknown ADC input '" + name + "'");
+}
+
+uint16_t lpGBT::adc_read(const std::string& name, int gain) {
+  return adc_read(adc_channel(name), 15, gain);
 }
 
 uint16_t lpGBT::adc_read(int ipos, int ineg, int gain) {

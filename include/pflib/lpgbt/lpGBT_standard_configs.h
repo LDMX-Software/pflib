@@ -17,6 +17,8 @@ void setup_hcal_trig_gpio(pflib::lpGBT&);
 void setup_hcal_trig(pflib::lpGBT&);
 /** Setup the GPIO names for the ECAL DAQ*/
 void setup_ecal_daq_gpio(pflib::lpGBT&);
+/** Setup the ADC input names for the ECAL DAQ */
+void setup_ecal_daq_adc(pflib::lpGBT&);
 
 /** Setup the lpGBT to train the eRx phase */
 void setup_erxtraining(pflib::lpGBT&, bool prbs_on);

@@ -155,9 +155,20 @@ void setup_ecal_daq_gpio(pflib::lpGBT& lpgbt) {
       "M0_ECON_RE_Sb");
 }  // end of setup_ecal_daq_gpio
 
+void setup_ecal_daq_adc(pflib::lpGBT& lpgbt) {
+  // single module motherboard nets
+  lpgbt.adc_name_set(0, "M0_PROBE_DC");     // S{1,2,3}_PROBE_DC
+  lpgbt.adc_name_set(1, "M0_MON_REF");      // MGND, reads near zero
+  lpgbt.adc_name_set(2, "M0_VMON_LDO_D");   // P1V5D / 2
+  lpgbt.adc_name_set(3, "M0_VMON_LDO_A");   // P1V5A_UP / 2
+  lpgbt.adc_name_set(4, "M0_VMON_LDO_A2");  // P1V5A_DW / 2
+  lpgbt.adc_name_set(5, "M0_RTD");          // PT1000, read with READ_RTD
+}  // end of setup_ecal_daq_adc
+
 void setup_ecal(pflib::lpGBT& lpgbt, ECAL_lpGBT_Config mode) {
   setup_ecal_daq_gpio(lpgbt);
   if (mode == ECAL_lpGBT_Config::DAQ_SingleModuleMotherboard) {
+    setup_ecal_daq_adc(lpgbt);
     lpgbt.gpio_set(4, true);
     lpgbt.gpio_set(5, true);
     lpgbt.gpio_set(6, true);
