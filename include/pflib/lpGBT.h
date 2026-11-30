@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <yaml-cpp/yaml.h>
 
+#include <array>
+#include <string>
 #include <vector>
 
 #include "pflib/Exception.h"
@@ -109,6 +111,18 @@ class lpGBT {
 
    */
   uint16_t adc_read(int ipos, int ineg, int gain = 1);
+
+  /** Read the named ADC input against VREF/2 (channel 15) */
+  uint16_t adc_read(const std::string& name, int gain = 1);
+
+  /** Name an external ADC input (0-7) after the net on the board.
+      Inputs 8-15 are internal and keep their fixed names.
+   */
+  void adc_name_set(int ich, const std::string& name);
+  /** Name of the ADC input, "ADCn" for unnamed external inputs */
+  const std::string& adc_name(int ich) const;
+  /** ADC input number from its name, "ADCn" always works for 0-7 */
+  int adc_channel(const std::string& name) const;
 
   /** Carry out an ADC read for the given channel, using the internal reference
      voltage for the other side of the measurement, with the current DAC enabled
@@ -290,6 +304,7 @@ class lpGBT {
     uint8_t last_addr;  // for error messages
   } i2c_[3];
   ::pflib::lpgbt::GPIO gpio_;
+  std::array<std::string, 16> adc_names_;
   mutable logging::logger the_log_{logging::get("lpGBT")};
 };
 

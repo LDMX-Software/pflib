@@ -286,16 +286,18 @@ void adc(const std::string& cmd, ToolBox* target) {
     int whichp = tool::readline_int("Channel (pos)");
     int whichn = tool::readline_int("Channel (neg)", 15);
     int gain = tool::readline_int("Gain", 1);
-    printf("  ADC = %03x\n", target->lpgbt->adc_read(whichp, whichn, gain));
+    printf("  %s = %03x\n", target->lpgbt->adc_name(whichp).c_str(),
+           target->lpgbt->adc_read(whichp, whichn, gain));
   }
   if (cmd == "ALL") {
     for (int whichp = 0; whichp < 15; whichp++) {
       int adc = target->lpgbt->adc_read(whichp, 15, 1);
       float val = adc / 1024.0;
       float gain = 1;
-      if (whichp >= 12) gain = 2.33645;
-      printf("  ADC chan %d = %03x  (%.3f raw, %.3f cal)\n", whichp, adc, val,
-             val * gain);
+      // supply monitors read 0.42 of the supply
+      if (whichp >= 10 && whichp <= 13) gain = 2.33645;
+      printf("  ADC chan %2d %-15s = %03x  (%.3f raw, %.3f cal)\n", whichp,
+             target->lpgbt->adc_name(whichp).c_str(), adc, val, val * gain);
     }
   }
 }
