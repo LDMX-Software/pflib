@@ -1,0 +1,35 @@
+# run prep: L1OFFSET, run clear, 5 samples, central L1As
+ROC
+LOAD
+config/esa26/l1off-66.yaml
+# chip defaults first?
+N
+# all ROCs?
+Y
+EXIT
+# EBR + OCR + ECR: ROC and ECON-D counters agree (M bit)
+EXPERT
+FAST_CONTROL
+RUN_CLEAR
+EXIT
+EXIT
+DAQ
+SETUP
+CONFIG
+# contributor id
+
+# ECON ID
+0
+# samples per ROR
+5
+# sample of interest
+2
+DISABLE
+ENABLE
+# external/central L1A?
+Y
+# readout to AXIS?
+Y
+STATUS
+EXIT
+EXIT

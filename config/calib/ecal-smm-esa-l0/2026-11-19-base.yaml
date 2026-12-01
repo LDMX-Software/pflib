@@ -1,0 +1,9 @@
+# calibration set, load with ROC APPLY_CALIB (written by ana/calib/make_calib.py)
+meta:
+  date: '2026-11-19'
+  pflib: 6acf3c1-dirty
+  note: L0 ROC1/2/4/5, base config only (not leveled)
+  sources: []
+base: config/hgcroc/ecal-hdfull-cms-mmts.yaml
+fc:
+  calib_delay: 17
