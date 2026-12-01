@@ -16,6 +16,9 @@ void channel_wise_calib_scan(Target* tgt) {
   int max_ch = pftool::readline_int("Channel to end scan on? ", 71);
   int min_calib = pftool::readline_int("Minimum calib value = ", 0);
   int max_calib = pftool::readline_int("Maximum calib value = ", 600);
+  bool lowrange =
+      pftool::readline_bool("Inject with low range (0.5 pF)? ", false);
+  const char* range_param = lowrange ? "LOWRANGE" : "HIGHRANGE";
   if ((min_calib < 0) || (min_calib > 4095) || (max_calib < 0) ||
       (max_calib > 4095)) {
     PFEXCEPTION_RAISE(
@@ -88,10 +91,10 @@ void channel_wise_calib_scan(Target* tgt) {
       std::map<std::string, std::map<std::string, uint64_t>> parameters;
       if (ch < 36) {
         parameters["REFERENCEVOLTAGE_0"]["CALIB"] = calib;
-        parameters[channel_page]["HIGHRANGE"] = 1;
+        parameters[channel_page][range_param] = 1;
       } else {
         parameters["REFERENCEVOLTAGE_1"]["CALIB"] = calib;
-        parameters[channel_page]["HIGHRANGE"] = 1;
+        parameters[channel_page][range_param] = 1;
       }
       auto test_params = tgt->tempApplyAllROCs(parameters);
       for (charge_to_l1a = central_charge_to_l1a + start_bx;
