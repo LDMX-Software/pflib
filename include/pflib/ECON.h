@@ -35,6 +35,12 @@ class ECON {
 
   std::vector<uint8_t> getValues(int reg_addr, int nbytes);
   void setValue(int reg_addr, uint64_t value, int nbytes);
+  /**
+   * Write bytes starting at reg_addr and read them back
+   *
+   * A mismatch is rewritten once; if it persists, ECONWriteMismatch is
+   * raised. Write-only registers are not read back.
+   */
   void setValues(int reg_addr, const std::vector<uint8_t>& values);
 
   void setRegisters(const std::map<int, std::map<int, uint8_t>>& registers);
