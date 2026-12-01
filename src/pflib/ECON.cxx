@@ -81,13 +81,8 @@ static const uint32_t MASK_FCMDINVERT = 1;
 
 void ECON::setRunMode(bool active, int edgesel, int fcmd_invert) {
   if (active) {
-    pflib_log(debug) << "asserting the run bit on the ECON";
-    // set run bit to 1
-    std::vector<uint8_t> RUNBIT_read = getValues(ADDR_RUNBIT, NBYTES_RUNBIT);
-    std::vector<uint8_t> RUNBIT_one = newParam(
-        RUNBIT_read, ADDR_RUNBIT, NBYTES_RUNBIT, MASK_RUNBIT, SHIFT_RUNBIT, 1);
-    setValues(ADDR_RUNBIT, RUNBIT_one);
-
+    // FC settings first: the PUSM starts the PLL lock with the run bit and
+    // on the HCal backplane the PLL only locks with the HCal FC settings
     if (edgesel >= 0 && fcmd_invert >= 0) {
       pflib_log(debug) << "setting edge_sel = " << edgesel
                        << " and fcmd_invert = " << fcmd_invert;
@@ -102,6 +97,13 @@ void ECON::setRunMode(bool active, int edgesel, int fcmd_invert) {
                    SHIFT_FCMDINVERT, fcmd_invert);
       setValues(ADDR_FCMD, FCMD_invert);
     }
+
+    pflib_log(debug) << "asserting the run bit on the ECON";
+    // set run bit to 1
+    std::vector<uint8_t> RUNBIT_read = getValues(ADDR_RUNBIT, NBYTES_RUNBIT);
+    std::vector<uint8_t> RUNBIT_one = newParam(
+        RUNBIT_read, ADDR_RUNBIT, NBYTES_RUNBIT, MASK_RUNBIT, SHIFT_RUNBIT, 1);
+    setValues(ADDR_RUNBIT, RUNBIT_one);
   }
 }
 
