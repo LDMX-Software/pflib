@@ -76,6 +76,7 @@ void daq_run(Target* tgt, const std::string& cmd, DAQRunConsumer& consumer,
       timeval tw0, twi;
       gettimeofday(&tw0, 0);
       while (not tgt->has_event()) {
+        usleep(100);
         gettimeofday(&twi, 0);
         if ((twi.tv_sec - tw0.tv_sec) + (twi.tv_usec - tw0.tv_usec) / 1e6 >
             EVENT_TIMEOUT_SEC) {
