@@ -21,6 +21,26 @@ void daq_run(Target* tgt, const std::string& cmd, DAQRunConsumer& consumer,
   }
   auto trigger{cmds.at(cmd)};
 
+  // the capture buffer holds one RoR: warn if pass-through packets would not
+  // fit (2 header words + CRC, 2 eRx per ROC of 2 header + 37 channel words)
+  static const int CAPTURE_BUFFER_WORDS = 4096;
+  if (pftool::state.daq_format_mode == Target::DaqFormat::ECOND_SW_HEADERS) {
+    int samples = tgt->daq().samples_per_ror();
+    int words = samples * (3 + 2 * 39 * tgt->nrocs());
+    if (words > CAPTURE_BUFFER_WORDS) {
+      pflib_log(warn) << samples << " samples/RoR x " << tgt->nrocs()
+                      << " ROCs is up to " << words
+                      << " words per RoR in pass-through, more than the "
+                      << CAPTURE_BUFFER_WORDS
+                      << "-word capture buffer: expect truncated or corrupt "
+                         "events, use fewer samples or zero suppression";
+    }
+  }
+
+  // wait this long for the whole RoR to be captured before reading it
+  static const double EVENT_TIMEOUT_SEC = 0.1;
+  bool wait_for_event{true};
+
   consumer.start_run();
 
   timeval tv0, tvi;
@@ -50,6 +70,23 @@ void daq_run(Target* tgt, const std::string& cmd, DAQRunConsumer& consumer,
 
     pflib_log(trace) << "daq event occupancy after pause: "
                      << tgt->daq().getEventOccupancy();
+
+    // reading before all samples arrived returns partial or stale packets
+    if (wait_for_event) {
+      timeval tw0, twi;
+      gettimeofday(&tw0, 0);
+      while (not tgt->has_event()) {
+        gettimeofday(&twi, 0);
+        if ((twi.tv_sec - tw0.tv_sec) + (twi.tv_usec - tw0.tv_usec) / 1e6 >
+            EVENT_TIMEOUT_SEC) {
+          pflib_log(warn) << "event " << ievt << " not captured after "
+                          << EVENT_TIMEOUT_SEC
+                          << " s, reading anyway and no longer waiting";
+          wait_for_event = false;
+          break;
+        }
+      }
+    }
 
     std::vector<uint32_t> event = tgt->read_event();
     pflib_log(trace) << "daq event occupancy after read : "
