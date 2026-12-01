@@ -1,6 +1,7 @@
 #ifndef PFLIB_ROC_H_INCLUDED
 #define PFLIB_ROC_H_INCLUDED
 
+#include <functional>
 #include <iostream>
 #include <map>
 #include <set>
@@ -153,6 +154,7 @@ class ROC {
    * The registers the settings touch are read, the settings are
    * compiled onto a copy and the registers that would change are
    * returned. Run state (RUNL/RUNR) and chip-driven status are skipped.
+   * A register is reported only if a second read of its page differs too.
    *
    * @param[in] layers settings in the order they were applied, e.g.
    * base, per-ROC calibration, masks, overrides
@@ -167,6 +169,7 @@ class ROC {
    *
    * Only the bits of configuration parameters are compared, skipping
    * status, counters, run state and the write-only HALFWISE pages.
+   * A register is reported only if a second read of its page differs too.
    *
    * @param[in] filepath IHEX image (ROC.DUMP_IMAGE)
    * @return registers that differ from the image
@@ -228,6 +231,19 @@ class ROC {
   void setPointer(uint16_t addr);
   /// bits of a register that read back what was written
   uint8_t readbackMask(int page, int reg) const;
+  /**
+   * Re-read the pages that differ and keep what differs in both reads
+   *
+   * @param[in] selected registers read for the comparison
+   * @param[in] chip first read of the selected registers
+   * @param[in] want_of wanted register values for a given chip read
+   * @return registers that differ in both reads, with the second value
+   */
+  RegisterDiff confirmDiff(
+      const std::map<int, std::map<int, uint8_t>>& selected,
+      std::map<int, std::map<int, uint8_t>> chip,
+      const std::function<std::map<int, std::map<int, uint8_t>>(
+          const std::map<int, std::map<int, uint8_t>>&)>& want_of);
   std::shared_ptr<I2C> i2c_;
   uint8_t roc_base_;
   /// I2C bus speed in kHz

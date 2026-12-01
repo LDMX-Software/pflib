@@ -657,16 +657,18 @@ ROC::RegisterDiff ROC::compareParameters(const std::vector<Settings>& layers) {
   // an empty selection would read the whole chip
   if (touched.empty()) return {};
 
-  auto chip = getRegisters(touched);
-  auto want = chip;
-  for (const auto& layer : expanded) {
-    for (const auto& [page, params] : layer) {
-      for (const auto& [param, val] : params) {
-        compiler_.compile(page, param, val, want);
-      }
-    }
-  }
-  return compare_registers(chip, want);
+  return confirmDiff(touched, getRegisters(touched),
+                     [&](const Registers& chip) {
+                       auto want = chip;
+                       for (const auto& layer : expanded) {
+                         for (const auto& [page, params] : layer) {
+                           for (const auto& [param, val] : params) {
+                             compiler_.compile(page, param, val, want);
+                           }
+                         }
+                       }
+                       return want;
+                     });
 }
 
 ROC::RegisterDiff ROC::compareImage(const std::string& filepath) {
@@ -703,15 +705,45 @@ ROC::RegisterDiff ROC::compareImage(const std::string& filepath) {
     PFEXCEPTION_RAISE("BadImage", filepath + " has no configuration registers");
   }
 
-  auto chip = getRegisters(selected);
-  auto want = chip;
-  for (auto& [page, regs] : want) {
-    for (auto& [reg, val] : regs) {
-      uint8_t bits = mask.at(page).at(reg);
-      val = (val & ~bits) | (image.at(page).at(reg) & bits);
+  return confirmDiff(
+      selected, getRegisters(selected), [&](const Registers& chip) {
+        auto want = chip;
+        for (auto& [page, regs] : want) {
+          for (auto& [reg, val] : regs) {
+            uint8_t bits = mask.at(page).at(reg);
+            val = (val & ~bits) | (image.at(page).at(reg) & bits);
+          }
+        }
+        return want;
+      });
+}
+
+ROC::RegisterDiff ROC::confirmDiff(
+    const Registers& selected, Registers chip,
+    const std::function<Registers(const Registers&)>& want_of) {
+  auto first = compare_registers(chip, want_of(chip));
+  if (first.empty()) return first;
+  // a bad read can repeat within one readPage, so read the pages again
+  Registers again;
+  for (const auto& [page, regs] : first) again[page] = selected.at(page);
+  for (const auto& [page, regs] : getRegisters(again)) {
+    for (const auto& [reg, val] : regs) chip[page][reg] = val;
+  }
+  auto second = compare_registers(chip, want_of(chip));
+  RegisterDiff confirmed;
+  for (const auto& [page, regs] : first) {
+    for (const auto& [reg, vals] : regs) {
+      auto page_it = second.find(page);
+      if (page_it != second.end() and page_it->second.count(reg)) {
+        confirmed[page][reg] = page_it->second.at(reg);
+      } else {
+        pflib_log(warn) << "page " << page << " reg " << reg << ": read 0x"
+                        << std::hex << int(vals.first) << ", re-read matches"
+                        << std::dec;
+      }
     }
   }
-  return compare_registers(chip, want);
+  return confirmed;
 }
 
 void ROC::repair(const RegisterDiff& diff) {
