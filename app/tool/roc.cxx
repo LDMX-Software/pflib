@@ -5,7 +5,10 @@
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
+#include <functional>
+#include <sstream>
 
+#include "pflib/packing/Hex.h"
 #include "pftool.h"
 ENABLE_LOGGING();
 
@@ -153,6 +156,9 @@ static void roc_expert(const std::string& cmd, Target* tgt) {
  * - PARAM_NAMES : Use pflib::parameters to get list ROC parameter names
  * - POKE : pflib::ROC::setValue
  * - LOAD : pflib::ROC::loadParameters
+ * - VERIFY : pflib::ROC::compareParameters with the calibration set
+ * - SAVE_IMAGES : pflib::ROC::dumpSettings to IHEX for all ROCs
+ * - VERIFY_IMAGE : pflib::ROC::compareImage for all ROCs
  * - DUMP : pflib::ROC::dumpSettings with decompile=true
  *
  * @param[in] cmd ROC command
@@ -166,13 +172,23 @@ static void roc_expert(const std::string& cmd, Target* tgt) {
  * -> list of channels) and an optional `fc.calib_delay`. Other keys
  * (meta, expected_pedestal) are bookkeeping and ignored here.
  */
-static void apply_calib(Target* pft, const std::string& fname) {
-  YAML::Node calib;
+using Settings = std::map<std::string, std::map<std::string, uint64_t>>;
+
+static YAML::Node load_calib(const std::string& fname) {
   try {
-    calib = YAML::LoadFile(fname);
+    return YAML::LoadFile(fname);
   } catch (const YAML::Exception& e) {
     PFEXCEPTION_RAISE("BadFile", "Unable to load calibration " + fname);
   }
+}
+
+/**
+ * Settings of a calibration set per ROC in the order they are applied:
+ * base, rocN block, masks. Empty layers are left out.
+ */
+static std::map<int, std::vector<Settings>> calib_layers(
+    Target* pft, const std::string& fname) {
+  YAML::Node calib = load_calib(fname);
   auto ids = pft->roc_ids();
   auto roc_id = [&](const std::string& key) {
     int i_roc = std::stoi(key.substr(3));
@@ -182,34 +198,51 @@ static void apply_calib(Target* pft, const std::string& fname) {
     }
     return i_roc;
   };
+  auto compiler = [&](int i_roc) {
+    return pflib::Compiler::get(pft->roc(i_roc).type());
+  };
 
+  std::map<int, std::vector<Settings>> layers;
   if (calib["base"] and not calib["base"].IsNull()) {
     auto base = calib["base"].as<std::string>();
-    pflib_log(info) << "loading base " << base << " onto all ROCs";
-    for (int i_roc : ids) pft->roc(i_roc).loadParameters(base, false);
+    for (int i_roc : ids) {
+      Settings s;
+      compiler(i_roc).extract(std::vector<std::string>{base}, s);
+      if (not s.empty()) layers[i_roc].push_back(s);
+    }
   }
   for (const auto& entry : calib) {
     auto key = entry.first.as<std::string>();
     if (key.rfind("roc", 0) != 0) continue;
     int i_roc = roc_id(key);
-    pflib_log(info) << "loading " << key;
-    pft->roc(i_roc).loadParameters(entry.second);
+    Settings s;
+    compiler(i_roc).extract(entry.second, s);
+    if (not s.empty()) layers[i_roc].push_back(s);
   }
   if (calib["masks"]) {
     for (const auto& roc_masks : calib["masks"]) {
       auto key = roc_masks.first.as<std::string>();
       int i_roc = roc_id(key);
-      std::map<std::string, std::map<std::string, uint64_t>> masks;
+      Settings masks;
       for (const auto& mask : roc_masks.second) {
         auto param = mask.first.as<std::string>();
         for (int ch : mask.second.as<std::vector<int>>()) {
           masks["CH_" + std::to_string(ch)][param] = 1;
         }
       }
-      pflib_log(info) << "masking " << masks.size() << " channels on " << key;
-      pft->roc(i_roc).applyParameters(masks);
+      if (not masks.empty()) layers[i_roc].push_back(masks);
     }
   }
+  return layers;
+}
+
+static void apply_calib(Target* pft, const std::string& fname) {
+  for (const auto& [i_roc, layers] : calib_layers(pft, fname)) {
+    pflib_log(info) << "loading " << layers.size() << " calibration layers"
+                    << " onto ROC " << i_roc;
+    for (const auto& s : layers) pft->roc(i_roc).applyParameters(s);
+  }
+  YAML::Node calib = load_calib(fname);
   if (calib["fc"] and calib["fc"]["calib_delay"]) {
     int delay = calib["fc"]["calib_delay"].as<int>();
     int og_delay;
@@ -220,7 +253,134 @@ static void apply_calib(Target* pft, const std::string& fname) {
   }
 }
 
+/**
+ * Compare every ROC of the target with what it should hold
+ *
+ * Prints each register that differs with the parameters in it and ends
+ * with one line for scripts:
+ * `VERIFY_CONFIG OK|FAIL|REPAIRED rocs=N bad_rocs=M registers=K repaired=R`.
+ * A ROC that does not answer counts as bad. With repair, the registers
+ * that differ are rewritten and all ROCs are compared again, since a
+ * garbled I2C address can land a write on another ROC.
+ *
+ * @param[in] compare returns the differences of one ROC
+ * @param[in] repair rewrite the registers that differ
+ * @return true if all ROCs match at the end
+ */
+static bool verify_rocs(
+    Target* pft,
+    const std::function<pflib::ROC::RegisterDiff(pflib::ROC&, int)>& compare,
+    bool repair) {
+  int n_bad_rocs{0}, n_regs{0}, n_repaired{0};
+  for (int pass{0}; pass < (repair ? 2 : 1); pass++) {
+    n_bad_rocs = 0;
+    n_regs = 0;
+    for (int i_roc : pft->roc_ids()) {
+      auto& roc{pft->roc(i_roc)};
+      try {
+        auto diff = compare(roc, i_roc);
+        int n{0};
+        for (const auto& [page, regs] : diff) {
+          for (const auto& [reg, vals] : regs) {
+            auto [got, want] = vals;
+            std::string names;
+            for (const auto& name : roc.describe(page, reg, got ^ want)) {
+              names += " " + name;
+            }
+            pflib_log(warn)
+                << "ROC " << i_roc << " page " << page << " reg " << reg
+                << ": chip " << pflib::packing::hex(got) << " want "
+                << pflib::packing::hex(want) << " [" << names << " ]";
+            n++;
+          }
+        }
+        pflib_log(info) << "ROC " << i_roc << ": " << n << " registers differ";
+        n_regs += n;
+        if (n > 0) n_bad_rocs++;
+        if (repair and pass == 0 and n > 0) {
+          roc.repair(diff);
+          n_repaired += n;
+        }
+      } catch (const pflib::Exception& e) {
+        pflib_log(error) << "ROC " << i_roc << " not verified [" << e.name()
+                         << "]: " << e.message();
+        n_bad_rocs++;
+      }
+    }
+    if (n_repaired == 0) break;
+    pflib_log(info) << "rewrote " << n_repaired
+                    << " registers, comparing again";
+  }
+  std::string verdict =
+      n_bad_rocs > 0 ? "FAIL" : (n_repaired > 0 ? "REPAIRED" : "OK");
+  pflib_log(info) << "VERIFY_CONFIG " << verdict
+                  << " rocs=" << pft->roc_ids().size()
+                  << " bad_rocs=" << n_bad_rocs << " registers=" << n_regs
+                  << " repaired=" << n_repaired;
+  return n_bad_rocs == 0;
+}
+
+/// split a space separated list of file names
+static std::vector<std::string> split_files(const std::string& list) {
+  std::vector<std::string> files;
+  std::istringstream ss{list};
+  std::string f;
+  while (ss >> f) files.push_back(f);
+  return files;
+}
+
 static void roc(const std::string& cmd, Target* pft) {
+  if (cmd == "VERIFY") {
+    auto fname = pftool::readline("Calibration file (empty for none): ",
+                                  pftool::state.calib_file);
+    auto extra = split_files(pftool::readline(
+        "Settings files applied after it (space separated, empty for none): ",
+        ""));
+    bool repair =
+        pftool::readline_bool("Rewrite registers that differ? ", false);
+    std::map<int, std::vector<Settings>> layers;
+    if (not fname.empty()) layers = calib_layers(pft, fname);
+    if (fname.empty() and extra.empty()) {
+      pflib_log(warn) << "no calibration or settings files, nothing to compare";
+    }
+    for (int i_roc : pft->roc_ids()) {
+      auto compiler = pflib::Compiler::get(pft->roc(i_roc).type());
+      for (const auto& f : extra) {
+        Settings s;
+        compiler.extract(std::vector<std::string>{f}, s);
+        layers[i_roc].push_back(s);
+      }
+    }
+    verify_rocs(
+        pft,
+        [&](pflib::ROC& roc, int i_roc) {
+          return roc.compareParameters(layers[i_roc]);
+        },
+        repair);
+    return;
+  }
+  if (cmd == "SAVE_IMAGES") {
+    auto prefix = pftool::readline_path("golden", "");
+    for (int i_roc : pft->roc_ids()) {
+      auto fname = prefix + "_roc" + std::to_string(i_roc) + ".ihex";
+      pft->roc(i_roc).dumpSettings(fname, false, false);
+      pflib_log(info) << "ROC " << i_roc << " image in " << fname;
+    }
+    return;
+  }
+  if (cmd == "VERIFY_IMAGE") {
+    auto prefix = pftool::readline("Image prefix (<prefix>_rocN.ihex): ");
+    bool repair =
+        pftool::readline_bool("Rewrite registers that differ? ", false);
+    verify_rocs(
+        pft,
+        [&](pflib::ROC& roc, int i_roc) {
+          return roc.compareImage(prefix + "_roc" + std::to_string(i_roc) +
+                                  ".ihex");
+        },
+        repair);
+    return;
+  }
   if (cmd == "APPLY_CALIB") {
     auto fname =
         pftool::readline("Calibration file: ", pftool::state.calib_file);
@@ -340,6 +500,11 @@ auto menu_roc =
                roc)
         ->line("APPLY_CALIB",
                "Load the target's calibration set (base, per ROC, masks)", roc)
+        ->line("VERIFY",
+               "compare all ROCs with the calibration set and settings files",
+               roc)
+        ->line("SAVE_IMAGES", "dump all ROCs to <prefix>_rocN.ihex", roc)
+        ->line("VERIFY_IMAGE", "compare all ROCs with <prefix>_rocN.ihex", roc)
         ->line("DUMP_IMAGE", "dump hgcroc settings to an image", roc)
         ->line("DUMP", "Dump hgcroc settings to a file", roc);
 

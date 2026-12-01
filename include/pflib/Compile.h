@@ -143,6 +143,25 @@ class Compiler {
   std::map<uint16_t, size_t> build_register_byte_lut();
 
   /**
+   * Bits of the registers that hold the input parameters
+   *
+   * @param[in] settings page name -> parameter name -> value (ignored)
+   * @return page number -> register number -> bit mask
+   */
+  std::map<int, std::map<int, uint8_t>> mask(
+      const std::map<std::string, std::map<std::string, uint64_t>>& settings);
+
+  /**
+   * Names of the parameters with bits in a register
+   *
+   * @param[in] page_id page number
+   * @param[in] reg register number in the page
+   * @param[in] bits only parameters overlapping these bits
+   * @return list of PAGE.PARAMETER names
+   */
+  std::vector<std::string> describe(int page_id, int reg, uint8_t bits = 0xff);
+
+  /**
    * Get the known pages from the LUTs
    *
    * This is helpful when decompiling.

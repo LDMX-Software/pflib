@@ -143,6 +143,42 @@ class ROC {
    */
   void loadSettings(const std::string& filepath, bool is_csv);
 
+  /// page -> register -> {value on the chip, wanted value}
+  using RegisterDiff =
+      std::map<int, std::map<int, std::pair<uint8_t, uint8_t>>>;
+
+  /**
+   * Compare the chip with parameter settings applied in order
+   *
+   * The registers the settings touch are read, the settings are
+   * compiled onto a copy and the registers that would change are
+   * returned. Run state (RUNL/RUNR) and chip-driven status are skipped.
+   *
+   * @param[in] layers settings in the order they were applied, e.g.
+   * base, per-ROC calibration, masks, overrides
+   * @return registers that differ from the settings
+   */
+  RegisterDiff compareParameters(
+      const std::vector<std::map<std::string, std::map<std::string, uint64_t>>>&
+          layers);
+
+  /**
+   * Compare the chip with a register image written by dumpSettings
+   *
+   * Only the bits of configuration parameters are compared, skipping
+   * status, counters, run state and the write-only HALFWISE pages.
+   *
+   * @param[in] filepath IHEX image (ROC.DUMP_IMAGE)
+   * @return registers that differ from the image
+   */
+  RegisterDiff compareImage(const std::string& filepath);
+
+  /// write the wanted values of the registers that differ
+  void repair(const RegisterDiff& diff);
+
+  /// names of the parameters with any of bits in a register
+  std::vector<std::string> describe(int page, int reg, uint8_t bits);
+
   /**
    * start a set of test parameters
    *

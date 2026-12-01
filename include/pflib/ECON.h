@@ -62,6 +62,28 @@ class ECON {
 
   void dumpSettings(const std::string& filename, bool should_decompile);
 
+  /// register address -> {value on the chip, wanted value}
+  using RegisterDiff = std::map<int, std::pair<uint8_t, uint8_t>>;
+
+  /**
+   * Compare the chip with settings files applied in order
+   *
+   * The registers the files touch are read, the files are compiled onto
+   * a copy and the registers that would change are returned. ZS pages
+   * are allowed on the ECON-D. Differences are read again before they
+   * are reported.
+   *
+   * @param[in] files YAML settings files in the order they were applied
+   * @return registers that differ from the files
+   */
+  RegisterDiff compareParameters(const std::vector<std::string>& files);
+
+  /// write the wanted values of the registers that differ
+  void repair(const RegisterDiff& diff);
+
+  /// names of the parameters with any of bits in a register
+  std::vector<std::string> describe(int addr, uint8_t bits);
+
   TempParameters<ECON>::Builder testParameters();
 
  private:

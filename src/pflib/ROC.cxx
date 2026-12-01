@@ -5,6 +5,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <set>
 
 #include "pflib/packing/Hex.h"
 #include "pflib/utility/intel_hex.h"
@@ -384,9 +385,12 @@ std::map<int, std::map<int, uint8_t>> ROC::getRegisters(
      */
     for (auto& page : selected) {
       int page_id = page.first;
-      std::vector<uint8_t> on_chip_reg_values =
-          readPage(page_id, N_REGISTERS_PER_PAGE);
-      for (int i{0}; i < N_REGISTERS_PER_PAGE; i++) {
+      if (page.second.empty()) continue;
+      // stop after the last selected register, channel pages fit in one chunk
+      int len = page.second.rbegin()->first + 1;
+      if (len > N_REGISTERS_PER_PAGE) len = N_REGISTERS_PER_PAGE;
+      std::vector<uint8_t> on_chip_reg_values = readPage(page_id, len);
+      for (int i{0}; i < len; i++) {
         // skip un-touched registers
         if (page.second.find(i) == page.second.end()) continue;
         chip_reg[page_id][i] = on_chip_reg_values.at(i);
@@ -446,21 +450,21 @@ std::map<std::string, std::map<std::string, uint64_t>> ROC::defaults() {
   return compiler_.defaults();
 }
 
-std::map<int, std::map<int, uint8_t>> ROC::applyParameters(
-    const std::map<std::string, std::map<std::string, uint64_t>>&
-        all_parameters) {
-  auto parameters = compiler_.drop_read_only(all_parameters);
-  /**
-   * Step 1. get registers YAML file contains by compiling without defaults
-   *    - we need to re-map the HALFWISE parameters to their corresponding
-   * channels so that the "touched" registers are appropriately resolved to the
-   * CH_## ones instead of the write-only HALFWISE_# ones
-   */
+using Settings = std::map<std::string, std::map<std::string, uint64_t>>;
+using Registers = std::map<int, std::map<int, uint8_t>>;
+
+/**
+ * Re-map the HALFWISE parameters to their corresponding channels so that
+ * the "touched" registers are the CH_## ones instead of the write-only
+ * HALFWISE_# ones
+ *
+ * @note Copying the HALFWISE_# parameters into the constituent CH_##
+ * parameters will increasing compile and load times since it multiples the
+ * number of registers we need to read/write by a factor of 36.
+ */
+static Settings expand_halfwise(const Settings& parameters) {
   auto affected_parameters = parameters;
   for (int half{0}; half < 2; half++) {
-    /// @note Copying the HALFWISE_# parameters into the constituent CH_##
-    /// parameters will increasing compile and load times since it multiples the
-    /// number of registers we need to read/write by a factor of 36.
     std::string halfwise = "HALFWISE_" + std::to_string(half);
     if (auto page_it = affected_parameters.find(halfwise);
         page_it != affected_parameters.end()) {
@@ -472,7 +476,18 @@ std::map<int, std::map<int, uint8_t>> ROC::applyParameters(
       affected_parameters.erase(affected_parameters.find(halfwise));
     }
   }
-  auto touched_registers = compiler_.compile(affected_parameters);
+  return affected_parameters;
+}
+
+std::map<int, std::map<int, uint8_t>> ROC::applyParameters(
+    const std::map<std::string, std::map<std::string, uint64_t>>&
+        all_parameters) {
+  auto parameters = compiler_.drop_read_only(all_parameters);
+  /**
+   * Step 1. get registers YAML file contains by compiling without defaults
+   *    - HALFWISE parameters are mapped onto their channels
+   */
+  auto touched_registers = compiler_.compile(expand_halfwise(parameters));
   /**
    * Step 2. get the current register values on the chip for the registers that
    * are affected
@@ -590,6 +605,125 @@ void ROC::dumpSettings(const std::string& filename, bool should_decompile,
   }
 
   f.flush();
+}
+
+/**
+ * Run state and chip-driven status, not configuration
+ *
+ * PLL_LOCKED_SC follows the PLL, the others are read-only status and
+ * counters (see the HGCROC3 manual, Top sub-block registers 8-20).
+ */
+static const std::set<std::pair<std::string, std::string>> NOT_CONFIG = {
+    {"TOP", "RUNL"},       {"TOP", "RUNR"},       {"TOP", "PLL_LOCKED_SC"},
+    {"TOP", "B_OUT"},      {"TOP", "SROUT"},      {"TOP", "STATUSL"},
+    {"TOP", "STATUSR"},    {"TOP", "LOCK_COUNT"}, {"TOP", "FC_ERROR_COUNT"},
+    {"TOP", "ERR_COUNTL"}, {"TOP", "ERR_COUNTR"}};
+
+static Settings config_only(const Settings& settings) {
+  Settings kept;
+  for (const auto& [page, params] : settings) {
+    std::string PAGE{upper_cp(page)};
+    for (const auto& [param, val] : params) {
+      std::string PARAM{upper_cp(param)};
+      if (NOT_CONFIG.count({PAGE, PARAM})) continue;
+      kept[PAGE][PARAM] = val;
+    }
+  }
+  return kept;
+}
+
+static ROC::RegisterDiff compare_registers(const Registers& chip,
+                                           const Registers& want) {
+  ROC::RegisterDiff diff;
+  for (const auto& [page, regs] : want) {
+    for (const auto& [reg, val] : regs) {
+      uint8_t got = chip.at(page).at(reg);
+      if (got != val) diff[page][reg] = {got, val};
+    }
+  }
+  return diff;
+}
+
+ROC::RegisterDiff ROC::compareParameters(const std::vector<Settings>& layers) {
+  // registers touched by any layer
+  std::vector<Settings> expanded;
+  Registers touched;
+  for (const auto& layer : layers) {
+    expanded.push_back(config_only(expand_halfwise(layer)));
+    for (const auto& [page, regs] : compiler_.compile(expanded.back())) {
+      for (const auto& [reg, val] : regs) touched[page][reg] = 0;
+    }
+  }
+  // an empty selection would read the whole chip
+  if (touched.empty()) return {};
+
+  auto chip = getRegisters(touched);
+  auto want = chip;
+  for (const auto& layer : expanded) {
+    for (const auto& [page, params] : layer) {
+      for (const auto& [param, val] : params) {
+        compiler_.compile(page, param, val, want);
+      }
+    }
+  }
+  return compare_registers(chip, want);
+}
+
+ROC::RegisterDiff ROC::compareImage(const std::string& filepath) {
+  Registers image;
+  utility::intel_hex::Reader r{filepath};
+  while (r.next()) {
+    const auto& d = r.get();
+    const auto& bytes = d.get_bytes();
+    for (int reg{0}; reg < int(bytes.size()); reg++) {
+      image[d.addr()][reg] = bytes.at(reg);
+    }
+  }
+
+  // configuration bits: every writable parameter except HALFWISE and state
+  Settings params = config_only(compiler_.defaults());
+  for (auto it = params.begin(); it != params.end();) {
+    if (it->first.starts_with("HALFWISE_")) {
+      it = params.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  auto mask = compiler_.mask(params);
+
+  Registers selected;
+  for (const auto& [page, regs] : mask) {
+    auto page_it = image.find(page);
+    if (page_it == image.end()) continue;
+    for (const auto& [reg, bits] : regs) {
+      if (bits != 0 and page_it->second.count(reg)) selected[page][reg] = 0;
+    }
+  }
+  if (selected.empty()) {
+    PFEXCEPTION_RAISE("BadImage", filepath + " has no configuration registers");
+  }
+
+  auto chip = getRegisters(selected);
+  auto want = chip;
+  for (auto& [page, regs] : want) {
+    for (auto& [reg, val] : regs) {
+      uint8_t bits = mask.at(page).at(reg);
+      val = (val & ~bits) | (image.at(page).at(reg) & bits);
+    }
+  }
+  return compare_registers(chip, want);
+}
+
+void ROC::repair(const RegisterDiff& diff) {
+  for (const auto& [page, regs] : diff) {
+    for (const auto& [reg, vals] : regs) {
+      setValue(page, reg, vals.second);
+    }
+  }
+}
+
+std::vector<std::string> ROC::describe(int page, int reg, uint8_t bits) {
+  return compiler_.describe(page, reg, bits);
 }
 
 TempParameters<ROC>::Builder ROC::testParameters() {
