@@ -4,6 +4,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <sstream>
 
 #include "pflib/packing/Hex.h"
@@ -58,6 +59,24 @@ std::vector<uint8_t> newParam(std::vector<uint8_t> prev_value,
 
   return new_data;
 }
+
+/**
+ * Write-only registers, access: wo in
+ * register_maps/ECON{D,T}_I2C_params_regmap.yaml: ChErr clear/write enables,
+ * ClocksAndResets action resets, strobes (ECON-D RocDaqCtrl 0x40f and
+ * Watchdog 0xd55, ECON-T Misc 0xce0). They read back 0, so the readback
+ * check skips them. In the ESA26 logs (12 Nov to 1 Dec 2026) these were
+ * the only registers that mismatched on both attempts on a quiet bus
+ * (0x40f 295 of 295, 0xce0 28 of 28, 0xd55 4 of 4). Other persistent
+ * mismatches (e.g. the aligner snapshot BX 0x396/0x397) read the previous
+ * or a garbled value next to ROC pointer readback errors: failed writes.
+ */
+static const std::set<int> ECOND_WRITE_ONLY = {
+    0x300, 0x304, 0x308, 0x30c, 0x310, 0x314, 0x318, 0x31c,
+    0x320, 0x324, 0x328, 0x32c, 0x3c4, 0x40f, 0xd55};
+static const std::set<int> ECONT_WRITE_ONLY = {
+    0x300, 0x304, 0x308, 0x30c, 0x310, 0x314, 0x318,
+    0x31c, 0x320, 0x324, 0x328, 0x32c, 0x3c4, 0xce0};
 
 static const uint64_t ADDR_RUNBIT = 0x03C5;
 static const uint32_t MASK_RUNBIT = 1;
@@ -191,14 +210,23 @@ void ECON::setValues(int reg_addr, const std::vector<uint8_t>& values) {
   // perform write, then read back (a garbled I2C transfer can land elsewhere)
   i2c_->general_write_read(econ_base_, wbuf, values.size());
 
-  // TODO: check that the register we are writing to should be read-able
-  //       there are some write-only registers used for sending signals
-  //       to the chip
+  // write-only bytes read back 0, leave them out of the check
+  const auto& write_only =
+      (type_ == "econt") ? ECONT_WRITE_ONLY : ECOND_WRITE_ONLY;
+  std::vector<bool> check(values.size());
+  bool any_check{false};
+  for (size_t i = 0; i < values.size(); ++i) {
+    check[i] = (write_only.count(reg_addr + int(i)) == 0);
+    any_check = any_check or check[i];
+  }
+  if (not any_check) return;
+
+  std::ostringstream oss;
   for (int attempt = 0; attempt < 2; attempt++) {
     std::vector<uint8_t> back = getValues(reg_addr, values.size());
-    if (back == values) return;
-    std::ostringstream oss;
+    oss.str("");
     for (size_t i = 0; i < values.size(); ++i) {
+      if (not check[i]) continue;
       if (back.size() > i and back[i] == values[i]) continue;
       oss << std::hex << " [0x" << (reg_addr + int(i)) << "] wrote 0x"
           << int(values[i]) << " read ";
@@ -208,10 +236,13 @@ void ECON::setValues(int reg_addr, const std::vector<uint8_t>& values) {
         oss << "none";
       }
     }
+    if (oss.str().empty()) return;
     pflib_log(warn) << "ECON readback mismatch (attempt " << attempt
                     << "):" << oss.str();
     if (attempt == 0) i2c_->general_write_read(econ_base_, wbuf, values.size());
   }
+  PFEXCEPTION_RAISE("ECONWriteMismatch",
+                    "ECON register write did not read back:" + oss.str());
 }
 
 void ECON::setRegisters(
