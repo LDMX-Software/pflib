@@ -158,11 +158,14 @@ class ROC {
    *
    * @param[in] layers settings in the order they were applied, e.g.
    * base, per-ROC calibration, masks, overrides
+   * @param[in] from_reset the layers were applied after a hard reset, so
+   * every other configuration parameter must be at its default
    * @return registers that differ from the settings
    */
   RegisterDiff compareParameters(
       const std::vector<std::map<std::string, std::map<std::string, uint64_t>>>&
-          layers);
+          layers,
+      bool from_reset = false);
 
   /**
    * Compare the chip with a register image written by dumpSettings

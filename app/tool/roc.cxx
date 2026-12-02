@@ -156,7 +156,8 @@ static void roc_expert(const std::string& cmd, Target* tgt) {
  * - PARAM_NAMES : Use pflib::parameters to get list ROC parameter names
  * - POKE : pflib::ROC::setValue
  * - LOAD : pflib::ROC::loadParameters
- * - VERIFY : pflib::ROC::compareParameters with the calibration set
+ * - VERIFY : pflib::ROC::compareParameters with the calibration set,
+ *   optionally on top of the defaults after a hard reset
  * - SAVE_IMAGES : pflib::ROC::dumpSettings to IHEX for all ROCs
  * - VERIFY_IMAGE : pflib::ROC::compareImage for all ROCs
  * - DUMP : pflib::ROC::dumpSettings with decompile=true
@@ -261,20 +262,24 @@ static void apply_calib(Target* pft, const std::string& fname) {
  * `VERIFY_CONFIG OK|FAIL|REPAIRED rocs=N bad_rocs=M registers=K repaired=R`.
  * A ROC that does not answer counts as bad. With repair, the registers
  * that differ are rewritten and all ROCs are compared again, since a
- * garbled I2C address can land a write on another ROC.
+ * garbled I2C address can land a write on another ROC, up to MAX_REPAIRS
+ * times, since a rewrite can stray as well.
  *
  * @param[in] compare returns the differences of one ROC
  * @param[in] repair rewrite the registers that differ
  * @return true if all ROCs match at the end
  */
+static const int MAX_REPAIRS = 3;
+
 static bool verify_rocs(
     Target* pft,
     const std::function<pflib::ROC::RegisterDiff(pflib::ROC&, int)>& compare,
     bool repair) {
   int n_bad_rocs{0}, n_regs{0}, n_repaired{0};
-  for (int pass{0}; pass < (repair ? 2 : 1); pass++) {
+  for (int pass{0}; pass <= (repair ? MAX_REPAIRS : 0); pass++) {
     n_bad_rocs = 0;
     n_regs = 0;
+    int n_rewritten{0};
     for (int i_roc : pft->roc_ids()) {
       auto& roc{pft->roc(i_roc)};
       try {
@@ -297,9 +302,9 @@ static bool verify_rocs(
         pflib_log(info) << "ROC " << i_roc << ": " << n << " registers differ";
         n_regs += n;
         if (n > 0) n_bad_rocs++;
-        if (repair and pass == 0 and n > 0) {
+        if (repair and pass < MAX_REPAIRS and n > 0) {
           roc.repair(diff);
-          n_repaired += n;
+          n_rewritten += n;
         }
       } catch (const pflib::Exception& e) {
         pflib_log(error) << "ROC " << i_roc << " not verified [" << e.name()
@@ -307,8 +312,9 @@ static bool verify_rocs(
         n_bad_rocs++;
       }
     }
-    if (n_repaired == 0) break;
-    pflib_log(info) << "rewrote " << n_repaired
+    if (n_rewritten == 0) break;
+    n_repaired += n_rewritten;
+    pflib_log(info) << "rewrote " << n_rewritten
                     << " registers, comparing again";
   }
   std::string verdict =
@@ -336,6 +342,8 @@ static void roc(const std::string& cmd, Target* pft) {
     auto extra = split_files(pftool::readline(
         "Settings files applied after it (space separated, empty for none): ",
         ""));
+    bool from_reset = pftool::readline_bool(
+        "Hard reset before them (compare every register)? ", true);
     bool repair =
         pftool::readline_bool("Rewrite registers that differ? ", false);
     std::map<int, std::vector<Settings>> layers;
@@ -354,7 +362,7 @@ static void roc(const std::string& cmd, Target* pft) {
     verify_rocs(
         pft,
         [&](pflib::ROC& roc, int i_roc) {
-          return roc.compareParameters(layers[i_roc]);
+          return roc.compareParameters(layers[i_roc], from_reset);
         },
         repair);
     return;

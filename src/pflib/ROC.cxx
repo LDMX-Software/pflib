@@ -632,6 +632,19 @@ static Settings config_only(const Settings& settings) {
   return kept;
 }
 
+/// defaults of every writable parameter except HALFWISE and state
+static Settings config_defaults(Compiler& compiler) {
+  Settings params = config_only(compiler.defaults());
+  for (auto it = params.begin(); it != params.end();) {
+    if (it->first.starts_with("HALFWISE_")) {
+      it = params.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  return params;
+}
+
 static ROC::RegisterDiff compare_registers(const Registers& chip,
                                            const Registers& want) {
   ROC::RegisterDiff diff;
@@ -644,13 +657,18 @@ static ROC::RegisterDiff compare_registers(const Registers& chip,
   return diff;
 }
 
-ROC::RegisterDiff ROC::compareParameters(const std::vector<Settings>& layers) {
-  // registers touched by any layer
+ROC::RegisterDiff ROC::compareParameters(const std::vector<Settings>& layers,
+                                         bool from_reset) {
+  // after a hard reset every parameter starts at its default
   std::vector<Settings> expanded;
-  Registers touched;
+  if (from_reset) expanded.push_back(config_defaults(compiler_));
   for (const auto& layer : layers) {
     expanded.push_back(config_only(expand_halfwise(layer)));
-    for (const auto& [page, regs] : compiler_.compile(expanded.back())) {
+  }
+  // registers touched by any layer
+  Registers touched;
+  for (const auto& layer : expanded) {
+    for (const auto& [page, regs] : compiler_.compile(layer)) {
       for (const auto& [reg, val] : regs) touched[page][reg] = 0;
     }
   }
@@ -682,16 +700,7 @@ ROC::RegisterDiff ROC::compareImage(const std::string& filepath) {
     }
   }
 
-  // configuration bits: every writable parameter except HALFWISE and state
-  Settings params = config_only(compiler_.defaults());
-  for (auto it = params.begin(); it != params.end();) {
-    if (it->first.starts_with("HALFWISE_")) {
-      it = params.erase(it);
-    } else {
-      ++it;
-    }
-  }
-  auto mask = compiler_.mask(params);
+  auto mask = compiler_.mask(config_defaults(compiler_));
 
   Registers selected;
   for (const auto& [page, regs] : mask) {
