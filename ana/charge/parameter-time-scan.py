@@ -463,16 +463,13 @@ def heatmaps(
     """
     groups, param_name = get_params(samples, 0)
 
-    x_min = min(group_df['time'].min() for _, group_df in groups)
-    x_max = max(group_df['time'].max() for _, group_df in groups)
-    y_min = min(group_df['adc'].min() for _, group_df in groups) - 50
-    y_max = max(group_df['adc'].max() for _, group_df in groups) + 50
+    times = np.sort(group_df['time'].unique())
 
-    x_bins = samples['time'].nunique() #amount of timepoints
+    mp = (times[:-1] + times[1:])/2 #midpoint between middle of timebins = actual timepoints
+    x_edges = np.concatenate(([times[0] - (mp[0]-times[0])], mp, [times[-1] + (times[-1] - mp[-1])]))
     y_bins = 128 #1024/8 = 128 for 1024 ADC bins
 
-    x_edges = np.linspace(x_min, x_max, x_bins + 1)
-    y_edges = np.linspace(y_min, y_max, y_bins + 1)
+    y_edges = np.linspace(0, 1024, y_bins + 1)
 
     def norm_heatmap(x, y, x_edges, y_edges):
         H,_,_ = np.histogram2d(x,y, bins=[x_edges, y_edges])
@@ -493,10 +490,10 @@ def heatmaps(
         plt.figure()
         plt.imshow(
             H_norm.T,
-            extent=[x_min, x_max, y_min, y_max],
+            extent=[x_edges[0], x_edges[-1], y_edges[0], y_edges[-1]],
             origin='lower',
             aspect='auto',
-            cmap='Blues',
+            cmap='inferno',
             vmin=0,
             vmax=1
         )
@@ -524,10 +521,10 @@ def heatmaps(
     plt.figure()
     plt.imshow(
         H_combined.T,
-        extent=[x_min, x_max, y_min, y_max],
+        extent=[x_edges[0], x_edges[-1], y_edges[0], y_edges[-1]],
         origin='lower',
         aspect='auto',
-        cmap='viridis',
+        cmap='inferno',
         vmin=0,
         vmax=1
     )
