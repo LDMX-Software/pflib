@@ -13,6 +13,7 @@ class I2C : public ::pflib::I2C {
   I2C(lpGBT& lpGBT, int ibus);
   virtual void set_bus_speed(int speed = 100);
   virtual int get_bus_speed();
+  virtual void set_scl_push_pull(bool push_pull);
   virtual void write_byte(uint8_t i2c_dev_addr, uint8_t data);
   virtual uint8_t read_byte(uint8_t i2c_dev_addr);
   virtual std::vector<uint8_t> general_write_read(

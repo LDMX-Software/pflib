@@ -171,6 +171,9 @@ class ROC {
    */
   void setBusSpeed(int khz);
 
+  /// drive SCL of the bus to this ROC push-pull instead of open-drain
+  void setSCLPushPull(bool push_pull);
+
   /**
    * Test the I2C bus to this ROC without retries
    *

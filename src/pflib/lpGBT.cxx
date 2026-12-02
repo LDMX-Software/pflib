@@ -854,6 +854,13 @@ void lpGBT::setup_i2c_speed(int ibus, int speed_khz) {
   if (speed_khz > 500 && speed_khz < 2000) i2c_[ibus].ctl_reg |= 0x03;
 }
 
+void lpGBT::setup_i2c_scl_drive(int ibus, bool push_pull) {
+  if (ibus < 0 || ibus > 2) return;
+  // sent with the speed in the control register of every transaction
+  i2c_[ibus].ctl_reg &= 0x7f;
+  if (push_pull) i2c_[ibus].ctl_reg |= 0x80;
+}
+
 int lpGBT::get_i2c_speed(int ibus) {
   int speed_code = (i2c_[ibus].ctl_reg & 0x3);
   switch (speed_code) {

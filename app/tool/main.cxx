@@ -420,6 +420,11 @@ int main(int argc, char* argv[]) {
       auto khz = target.get<int>("roc_i2c_khz");
       for (int i_roc : tgt->roc_ids()) tgt->roc(i_roc).setBusSpeed(khz);
     }
+    // sharp SCL edges where open-drain edges are slow
+    if (target.exists("roc_i2c_scl_push_pull")) {
+      bool pp = target.get<int>("roc_i2c_scl_push_pull") != 0;
+      for (int i_roc : tgt->roc_ids()) tgt->roc(i_roc).setSCLPushPull(pp);
+    }
   } catch (const pflib::Exception& e) {
     pflib_log(fatal) << "Init Error [" << e.name() << "] : " << e.message();
     return 3;
