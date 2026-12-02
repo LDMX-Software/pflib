@@ -41,22 +41,37 @@ struct RegisterLocation {
 };
 
 /**
- * A parameter for the HGC ROC includes one or more register locations
- * and a default value defined in the manual.
+ * Access of a parameter on the chip
+ */
+enum class Access {
+  /// read and write
+  RW,
+  /// read only: set by the chip (status, counters), writes do not stick
+  RO,
+  /// write only: reads do not return what was written (strobes, broadcasts)
+  WO
+};
+
+/**
+ * A parameter for the HGC ROC includes one or more register locations,
+ * a default value defined in the manual and its access.
  */
 struct Parameter {
   /// the default parameter value
   uint64_t def;
   /// the locations that the parameter is split over
   std::vector<RegisterLocation> registers;
-  /// pass locations and default value of parameter
-  Parameter(std::initializer_list<RegisterLocation> r, uint64_t def)
-      : def{def}, registers{r} {}
+  /// read/write access of the parameter
+  Access access;
+  /// pass locations, default value and access of parameter
+  Parameter(std::initializer_list<RegisterLocation> r, uint64_t def,
+            Access a = Access::RW)
+      : def{def}, registers{r}, access{a} {}
   /// short constructor for single-location parameters
-  Parameter(int r, int m, int n, uint64_t def)
-      : Parameter({RegisterLocation(r, m, n)}, def) {}
+  Parameter(int r, int m, int n, uint64_t def, Access a = Access::RW)
+      : Parameter({RegisterLocation(r, m, n)}, def, a) {}
   /// default constructor for building maps
-  Parameter() : def{0}, registers{} {}
+  Parameter() : def{0}, registers{}, access{Access::RW} {}
 };
 
 /**

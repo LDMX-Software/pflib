@@ -35,7 +35,17 @@ ROC::ROC(std::shared_ptr<I2C> i2c, uint8_t roc_base_addr,
       roc_base_{roc_base_addr},
       type_version_{type_version},
       compiler_{Compiler::get(type_version)} {
+  readback_masks_ = compiler_.readback_masks();
+  write_only_pages_ = compiler_.write_only_pages();
   pflib_log(debug) << "base addr " << packing::hex(roc_base_);
+}
+
+uint8_t ROC::readbackMask(int page, int reg) const {
+  auto page_it = readback_masks_.find(page);
+  if (page_it == readback_masks_.end()) return 0xff;
+  auto reg_it = page_it->second.find(reg);
+  // registers without parameters are checked in full
+  return (reg_it == page_it->second.end()) ? 0xff : reg_it->second;
 }
 
 const std::string& ROC::type() const { return type_version_; }
@@ -321,12 +331,14 @@ bool ROC::isRunMode() {
 void ROC::setValue(int page, int offset, uint8_t value) {
   i2c_->set_bus_speed(bus_khz_);
   uint16_t fulladdr = (page << 5) | offset;
+  // read-only and write-only bits do not read back what was written
+  uint8_t mask = readbackMask(page, offset);
 
   for (int i_try{0}; i_try < MAX_TRIES; i_try++) {
     try {
       setPointer(fulladdr);
       i2c_->write_byte(roc_base_ + 2, value & 0xFF);
-      if (i2c_->read_byte(roc_base_ + 2) != value) {
+      if (mask != 0 and ((i2c_->read_byte(roc_base_ + 2) ^ value) & mask)) {
         PFEXCEPTION_RAISE("I2CWriteMismatch", "register read back differs");
       }
       // leave to signal we don't need to try anymore
@@ -357,6 +369,7 @@ std::map<int, std::map<int, uint8_t>> ROC::getRegisters(
      * When the input map is empty, then read all registers.
      */
     for (int page : compiler_.get_known_pages()) {
+      if (write_only_pages_.count(page)) continue;
       std::vector<uint8_t> v = readPage(page, N_REGISTERS_PER_PAGE);
       for (int reg{0}; reg < N_REGISTERS_PER_PAGE; reg++) {
         chip_reg[page][reg] = v.at(reg);
@@ -432,7 +445,9 @@ std::map<std::string, std::map<std::string, uint64_t>> ROC::defaults() {
 }
 
 std::map<int, std::map<int, uint8_t>> ROC::applyParameters(
-    const std::map<std::string, std::map<std::string, uint64_t>>& parameters) {
+    const std::map<std::string, std::map<std::string, uint64_t>>&
+        all_parameters) {
+  auto parameters = compiler_.drop_read_only(all_parameters);
   /**
    * Step 1. get registers YAML file contains by compiling without defaults
    *    - we need to re-map the HALFWISE parameters to their corresponding
@@ -543,10 +558,6 @@ void ROC::dumpSettings(const std::string& filename, bool should_decompile,
     YAML::Emitter out;
     out << YAML::BeginMap;
     for (const auto& page : parameter_values) {
-      // skip write-only HALFWISE pages
-      if (page.first.starts_with("HALFWISE_")) {
-        continue;
-      }
       out << YAML::Key << page.first;
       out << YAML::Value << YAML::BeginMap;
       for (const auto& param : page.second) {
@@ -558,19 +569,12 @@ void ROC::dumpSettings(const std::string& filename, bool should_decompile,
 
     f << out.c_str();
   } else {
-    bool is_v2 = (type_version_ == "sipm_rocv2");
     // read all the pages and write to CSV/IHEX while reading
     pflib::utility::intel_hex::Writer w{filename};
     pflib::utility::intel_hex::DataRecord d;
     for (int page : compiler_.get_known_pages()) {
-      // WARNING: lazyness
-      // I am being lazy here and instead of having complicated code
-      // deduce which page IDs correspond to "HALFWISE_" I observed
-      // that they are 90 and 44 for all v3 ROCs and they don't exist
-      // for v2 ROCs
-      if (not is_v2 and (page == 90 or page == 44)) {
-        continue;
-      }
+      // reads of write-only pages (HALFWISE) do not return what was written
+      if (write_only_pages_.count(page)) continue;
       std::vector<uint8_t> v = readPage(page, N_REGISTERS_PER_PAGE);
       if (use_csv) {
         for (int reg{0}; reg < N_REGISTERS_PER_PAGE; reg++) {

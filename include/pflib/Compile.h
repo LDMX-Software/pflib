@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -189,10 +190,52 @@ class Compiler {
    *
    * This is a helpful command for simply printing a "template"
    * YAML settings file although it will printout all pages individually.
+   * Read-only parameters are left out since writing them does nothing.
    *
    * @return map of page name and parameter names to default values
    */
   std::map<std::string, std::map<std::string, uint64_t>> defaults();
+
+  /**
+   * check if a parameter can be written
+   *
+   * @param[in] page name of page (upper case)
+   * @param[in] param name of parameter (upper case)
+   * @return false for read-only parameters (status and counters set by the
+   * chip)
+   */
+  bool writable(const std::string& page, const std::string& param);
+
+  /**
+   * copy of the settings without the read-only parameters
+   *
+   * A warning is printed for each parameter left out.
+   *
+   * @param[in] settings page name -> parameter name -> value
+   * @return settings that can be written
+   */
+  std::map<std::string, std::map<std::string, uint64_t>> drop_read_only(
+      const std::map<std::string, std::map<std::string, uint64_t>>& settings);
+
+  /**
+   * bits of each register that read back what was written
+   *
+   * These are the bits of the read-write parameters, so registers that
+   * only hold read-only or write-only parameters map to 0. Registers
+   * without any parameter are not listed.
+   *
+   * @return page number -> register number -> mask of bits
+   */
+  std::map<int, std::map<int, uint8_t>> readback_masks();
+
+  /**
+   * pages that only hold write-only parameters
+   *
+   * Reading these pages does not return what was written.
+   *
+   * @return page numbers
+   */
+  std::set<int> write_only_pages();
 
   /**
    * Extract the page name, parameter name, and parameter values from

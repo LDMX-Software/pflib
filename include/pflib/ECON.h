@@ -70,6 +70,8 @@ class ECON {
   Compiler compiler_;
   std::string type_;
   std::map<uint16_t, size_t> econ_reg_nbytes_lut_;
+  /// register -> bits of read-write parameters
+  std::map<int, uint8_t> readback_masks_;
   mutable ::pflib::logging::logger the_log_{::pflib::logging::get("econ")};
 };
 

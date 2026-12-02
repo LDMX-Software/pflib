@@ -3,6 +3,7 @@
 
 #include <iostream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -186,12 +187,18 @@ class ROC {
  private:
   /// set the register pointer (R0, R1) and read it back until it matches
   void setPointer(uint16_t addr);
+  /// bits of a register that read back what was written
+  uint8_t readbackMask(int page, int reg) const;
   std::shared_ptr<I2C> i2c_;
   uint8_t roc_base_;
   /// I2C bus speed in kHz
   int bus_khz_{1400};
   std::string type_version_;
   Compiler compiler_;
+  /// page -> register -> bits of read-write parameters
+  std::map<int, std::map<int, uint8_t>> readback_masks_;
+  /// pages holding only write-only parameters (HALFWISE)
+  std::set<int> write_only_pages_;
   mutable ::pflib::logging::logger the_log_{::pflib::logging::get("roc")};
 };
 

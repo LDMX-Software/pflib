@@ -174,7 +174,9 @@ def process_register(name_prefix, props, lines, register_byte_lut = {}):
                     else f"{name_prefix.upper()}_{chunk_idx}"
                 )
                 chunk_str = ", ".join(chunk)
-                lines.append(f'  the_map["{chunk_name}"] = Parameter({{{chunk_str}}}, {format_cpp_int(chunk_default)});')
+                access = str(props.get("access", "rw")).upper()
+                access = "" if access == "RW" else f", Access::{access}"
+                lines.append(f'  the_map["{chunk_name}"] = Parameter({{{chunk_str}}}, {format_cpp_int(chunk_default)}{access});')
                 #print(chunk_str, hex(chunk_default))
         else:
             if isinstance(props, dict):

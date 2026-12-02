@@ -222,6 +222,12 @@ std::map<std::string, std::map<std::string, uint64_t>> Compiler::decompile(
     const std::string& page_name{page.first};
     const int& page_id{page.second.first};
     const auto& page_lut{page.second.second};
+    // reads of write-only parameters do not return what was written
+    bool any_readable{false};
+    for (const auto& param : page_lut) {
+      if (param.second.access != Access::WO) any_readable = true;
+    }
+    if (not any_readable) continue;
     if (compiled_config.find(page_id) == compiled_config.end()) {
       if (be_careful) {
         pflib_log(warn) << "page " << page_name
@@ -235,6 +241,7 @@ std::map<std::string, std::map<std::string, uint64_t>> Compiler::decompile(
     // loop over each parameter
     for (const auto& param : page_lut) {
       const Parameter& spec{page_lut.at(param.first)};
+      if (spec.access == Access::WO) continue;
       uint64_t pval{0};
       std::size_t value_curr_min_bit = 0;
       int n_missing_regs{0};
@@ -389,20 +396,69 @@ std::map<int, std::map<int, uint8_t>> Compiler::getRegisters(
 }
 
 std::map<std::string, std::map<std::string, uint64_t>> Compiler::defaults() {
-  // chip-driven status and counters: writes do not stick and fail the
-  // readback check
-  static const std::set<std::pair<std::string, std::string>> not_writable = {
-      {"TOP", "B_OUT"},      {"TOP", "SROUT"},      {"TOP", "STATUSL"},
-      {"TOP", "STATUSR"},    {"TOP", "LOCK_COUNT"}, {"TOP", "FC_ERROR_COUNT"},
-      {"TOP", "ERR_COUNTL"}, {"TOP", "ERR_COUNTR"}};
   std::map<std::string, std::map<std::string, uint64_t>> settings;
   for (auto& page : parameter_lut_) {
     for (auto& param : page.second.second) {
-      if (not_writable.count({page.first, param.first})) continue;
+      if (param.second.access == Access::RO) continue;
       settings[page.first][param.first] = param.second.def;
     }
   }
   return settings;
+}
+
+std::map<std::string, std::map<std::string, uint64_t>> Compiler::drop_read_only(
+    const std::map<std::string, std::map<std::string, uint64_t>>& settings) {
+  std::map<std::string, std::map<std::string, uint64_t>> kept;
+  for (const auto& [page, params] : settings) {
+    std::string PAGE{upper_cp(page)};
+    for (const auto& [param, val] : params) {
+      if (writable(PAGE, upper_cp(param))) {
+        kept[page][param] = val;
+      } else {
+        pflib_log(warn) << "not writing read-only parameter " << PAGE << "."
+                        << upper_cp(param);
+      }
+    }
+  }
+  return kept;
+}
+
+bool Compiler::writable(const std::string& page, const std::string& param) {
+  auto page_it = parameter_lut_.find(page);
+  if (page_it == parameter_lut_.end()) return true;
+  auto param_it = page_it->second.second.find(param);
+  if (param_it == page_it->second.second.end()) return true;
+  return param_it->second.access != Access::RO;
+}
+
+std::map<int, std::map<int, uint8_t>> Compiler::readback_masks() {
+  std::map<int, std::map<int, uint8_t>> masks;
+  for (const auto& [page_name, page_spec] : parameter_lut_) {
+    auto& page_masks = masks[page_spec.first];
+    for (const auto& [param_name, param] : page_spec.second) {
+      for (const RegisterLocation& loc : param.registers) {
+        uint8_t& mask = page_masks[loc.reg];
+        if (param.access == Access::RW) mask |= (loc.mask << loc.min_bit);
+      }
+    }
+  }
+  return masks;
+}
+
+std::set<int> Compiler::write_only_pages() {
+  // page number -> all parameters write-only (ECON names share page 0)
+  std::map<int, bool> all_wo;
+  for (const auto& [page_name, page_spec] : parameter_lut_) {
+    auto it = all_wo.emplace(page_spec.first, true).first;
+    for (const auto& [param_name, param] : page_spec.second) {
+      if (param.access != Access::WO) it->second = false;
+    }
+  }
+  std::set<int> pages;
+  for (const auto& [page, wo] : all_wo) {
+    if (wo) pages.insert(page);
+  }
+  return pages;
 }
 
 void Compiler::extract(
@@ -433,7 +489,8 @@ std::map<int, std::map<int, uint8_t>> Compiler::compile(
     settings = defaults();
   }
   extract(setting_files, settings);
-  return compile(settings);
+  // these registers are written
+  return compile(drop_read_only(settings));
 }
 
 std::map<int, std::map<int, uint8_t>> Compiler::compile(
