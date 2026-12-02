@@ -69,18 +69,35 @@ static const int MAX_NBYTES = 16;
  * A misheard I2C address on a noisy bus sends the pointer bytes to another
  * sub-register, so the following read or write lands in the wrong place.
  * Read R0 and R1 back before trusting the pointer.
+ *
+ * Stray bytes on the chip equal the R1 value, so R1 is only written when
+ * it changes: when the last pointer set had the same high byte and R1
+ * still reads so.
  */
 void ROC::setPointer(uint16_t addr) {
+  uint8_t high = (addr >> 8) & 0xff;
   for (int i_try{0}; i_try < MAX_TRIES; i_try++) {
+    // unknown until the readback matches, also if a transaction throws
+    int known = r1_;
+    r1_ = -1;
     i2c_->write_byte(roc_base_ + 0, addr & 0xff);
-    i2c_->write_byte(roc_base_ + 1, (addr >> 8) & 0xff);
+    bool keep = (known == high) and i2c_->read_byte(roc_base_ + 1) == high;
+    if (not keep) i2c_->write_byte(roc_base_ + 1, high);
     uint16_t got = i2c_->read_byte(roc_base_ + 0) |
                    (uint16_t(i2c_->read_byte(roc_base_ + 1)) << 8);
-    if (got == addr) return;
+    if (got == addr) {
+      r1_ = high;
+      return;
+    }
     pflib_log(warn) << "I2C pointer readback " << pflib::packing::hex(got)
                     << " != " << pflib::packing::hex(addr);
   }
   PFEXCEPTION_RAISE("I2CPointer", "Failed to set the ROC register pointer");
+}
+
+void ROC::autoIncremented(uint16_t addr, int n) {
+  // R3 moved R1 on
+  if (((addr + n) >> 8) != (addr >> 8)) r1_ = -1;
 }
 
 int ROC::countI2CErrors(int n_tries) {
@@ -109,6 +126,7 @@ int ROC::countI2CErrors(int n_tries) {
       errors++;
     }
   }
+  r1_ = -1;
   return errors;
 }
 
@@ -140,9 +158,11 @@ std::vector<uint8_t> ROC::readPage(int ipage, int len) {
         uint16_t addr = page_base_addr + (len - n_bytes_left);
         if (not pointer_ok) setPointer(addr);
         auto chunk = i2c_->general_write_read(roc_base_ + 3, {}, n_read);
+        autoIncremented(addr, n_read);
         // read twice, a corrupted transfer rarely repeats
         setPointer(addr);
         auto again = i2c_->general_write_read(roc_base_ + 3, {}, n_read);
+        autoIncremented(addr, n_read);
         if (again != chunk) {
           PFEXCEPTION_RAISE("I2CReadMismatch",
                             "two reads of the same chunk differ");
@@ -173,6 +193,10 @@ std::vector<uint8_t> ROC::readPage(int ipage, int len) {
 }
 
 void ROC::writePage(int ipage, std::vector<uint8_t> vals) {
+  writeRun(ipage, 0, vals);
+}
+
+void ROC::writeRun(int ipage, int start, const std::vector<uint8_t>& vals) {
   i2c_->set_bus_speed(bus_khz_);
 
   /**
@@ -181,7 +205,7 @@ void ROC::writePage(int ipage, std::vector<uint8_t> vals) {
    * (write or read) is done on R3 instead of R2.
    */
 
-  uint16_t page_base_addr = (ipage << 5);
+  uint16_t page_base_addr = (ipage << 5) + start;
 
   auto start_byte = vals.begin();
   bool pointer_ok{false};
@@ -198,10 +222,18 @@ void ROC::writePage(int ipage, std::vector<uint8_t> vals) {
         uint16_t addr = page_base_addr + (start_byte - vals.begin());
         if (not pointer_ok) setPointer(addr);
         i2c_->general_write_read(roc_base_ + 3, chunk, 0);
+        autoIncremented(addr, chunk.size());
         // read back what landed
         setPointer(addr);
         auto got = i2c_->general_write_read(roc_base_ + 3, {}, chunk.size());
-        if (got != chunk) {
+        autoIncremented(addr, chunk.size());
+        // only read-write bits read back what was written
+        bool differs = (got.size() != chunk.size());
+        for (size_t i{0}; not differs and i < chunk.size(); i++) {
+          int reg = (addr & 0x1f) + i;
+          differs = ((got[i] ^ chunk[i]) & readbackMask(ipage, reg)) != 0;
+        }
+        if (differs) {
           PFEXCEPTION_RAISE("I2CWriteMismatch",
                             "chunk read back differs from what was written");
         }
@@ -357,9 +389,21 @@ void ROC::setValue(int page, int offset, uint8_t value) {
 }
 
 void ROC::setRegisters(const std::map<int, std::map<int, uint8_t>>& registers) {
-  for (auto& page : registers) {
-    for (auto& reg : page.second) {
-      this->setValue(page.first, reg.first, reg.second);
+  // consecutive registers go in R3 chunks, about 10x fewer transactions
+  for (const auto& [page, regs] : registers) {
+    auto it = regs.begin();
+    while (it != regs.end()) {
+      int start = it->first;
+      std::vector<uint8_t> run;
+      while (it != regs.end() and it->first == start + int(run.size())) {
+        run.push_back(it->second);
+        ++it;
+      }
+      if (run.size() == 1) {
+        setValue(page, start, run[0]);
+      } else {
+        writeRun(page, start, run);
+      }
     }
   }
 }
@@ -756,11 +800,11 @@ ROC::RegisterDiff ROC::confirmDiff(
 }
 
 void ROC::repair(const RegisterDiff& diff) {
+  Registers want;
   for (const auto& [page, regs] : diff) {
-    for (const auto& [reg, vals] : regs) {
-      setValue(page, reg, vals.second);
-    }
+    for (const auto& [reg, vals] : regs) want[page][reg] = vals.second;
   }
+  setRegisters(want);
 }
 
 std::vector<std::string> ROC::describe(int page, int reg, uint8_t bits) {

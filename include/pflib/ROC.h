@@ -234,6 +234,18 @@ class ROC {
   void setPointer(uint16_t addr);
   /// bits of a register that read back what was written
   uint8_t readbackMask(int page, int reg) const;
+  /// forget R1 if n R3 transfers from addr carried it to the next value
+  void autoIncremented(uint16_t addr, int n);
+  /**
+   * write consecutive registers with R3 in chunks, reading each back
+   *
+   * @param[in] page page number
+   * @param[in] start first register
+   * @param[in] vals register values from start on
+   */
+  void writeRun(int page, int start, const std::vector<uint8_t>& vals);
+  /// R1 value of the last pointer set, -1 if unknown
+  int r1_{-1};
   /**
    * Re-read the pages that differ and keep what differs in both reads
    *
