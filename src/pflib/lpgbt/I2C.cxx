@@ -13,6 +13,10 @@ void I2C::set_bus_speed(int speed) { lpgbt_.setup_i2c_speed(ibus_, speed); }
 
 int I2C::get_bus_speed() { return lpgbt_.get_i2c_speed(ibus_); }
 
+void I2C::set_scl_push_pull(bool push_pull) {
+  lpgbt_.setup_i2c_scl_drive(ibus_, push_pull);
+}
+
 void I2C::write_byte(uint8_t i2c_dev_addr, uint8_t data) {
   lpgbt_.i2c_write(ibus_, i2c_dev_addr, data);
   lpgbt_.i2c_transaction_check(ibus_, true);

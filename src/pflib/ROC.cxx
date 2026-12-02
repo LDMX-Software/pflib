@@ -42,6 +42,8 @@ const std::string& ROC::type() const { return type_version_; }
 
 void ROC::setBusSpeed(int khz) { bus_khz_ = khz; }
 
+void ROC::setSCLPushPull(bool push_pull) { i2c_->set_scl_push_pull(push_pull); }
+
 /// maximum number of times to attempt I2C transaction
 static const int MAX_TRIES = 20;
 

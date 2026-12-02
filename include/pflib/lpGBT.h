@@ -270,6 +270,15 @@ class lpGBT {
   void setup_i2c_speed(int ibus, int speed_khz);
 
   /**
+   * Drive SCL push-pull (CMOS) instead of open-drain
+   * (SCLDriveMode, lpGBT manual 12.2.1). The master does not support
+   * clock stretching, so nothing on the bus may hold SCL low.
+   * @param ibus Which I2C bus (0-2)
+   * @param push_pull true for push-pull, false for open-drain
+   */
+  void setup_i2c_scl_drive(int ibus, bool push_pull);
+
+  /**
    * Get the i2c bus speed
    * @param ibus which I2C bus (0-2)
    * @return speed in kHz of the I2C bus (100, 200, 400, or 1000)

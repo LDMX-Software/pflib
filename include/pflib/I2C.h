@@ -32,6 +32,11 @@ class I2C {
   virtual int get_bus_speed() = 0;
 
   /**
+   * Drive SCL push-pull instead of open-drain, if the bus master can
+   */
+  virtual void set_scl_push_pull(bool push_pull) {}
+
+  /**
    * Write a single byte using the efficient interface, and wait for completion
    * @throws pflib::Exception in the case of I2C communication failure
    */
