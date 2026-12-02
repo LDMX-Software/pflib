@@ -3,5 +3,6 @@ target:
   ilink: 3
   dev: "/dev/datadev_1"
   roc_i2c_khz: 200
+  roc_i2c_scl_push_pull: 1
   rocmask: 0x0d # ROC0, ROC2, ROC3 only; ROC1, 4, 5 lose P1V5A_DW since the 29-Oct reassembly
 calib: config/calib/ecal-smm-esa-l3/2026-11-03-100V-roc023.yaml

@@ -3,4 +3,5 @@ target:
   ilink: 2
   dev: "/dev/datadev_1"
   roc_i2c_khz: 200
+  roc_i2c_scl_push_pull: 1
 calib: config/calib/ecal-smm-esa-l2/2026-11-03-100V.yaml
