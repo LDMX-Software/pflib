@@ -55,6 +55,7 @@ class Parameter:
     
     bit_locations: List[RegisterLocationInSubBlock]
     default_value: str
+    access: str = 'RW'
 
     def __post_init__(self):
         if len(self.bit_locations) == 0:
@@ -91,7 +92,8 @@ class Parameter:
         The `Parameter` and `RegisterLocation` structs are defined in register_maps/register_maps_types.h
         before any of the implementation headers are included.
         """
-        return 'Parameter({'+', '.join(l.to_cpp() for l in self.bit_locations)+'}, '+self.default_value+')'
+        access = '' if self.access == 'RW' else ', Access::'+self.access
+        return 'Parameter({'+', '.join(l.to_cpp() for l in self.bit_locations)+'}, '+self.default_value+access+')'
 
 
 @dataclass
@@ -123,13 +125,31 @@ blockname_to_subblock_type = {
     'ch': 'CHANNELWISE',
     'cm': 'CHANNELWISE',
     'calib': 'CHANNELWISE',
-    'HalfWise': 'CHANNELWISE',
+    'HalfWise': 'HALFWISE',
     'Top' : 'TOP',
     'DigitalHalf': 'DIGITALHALF',
     'GlobalAnalog': 'GLOBALANALOG',
     'MasterTdc': 'MASTERTDC',
     'ReferenceVoltage': 'REFERENCEVOLTAGE'
 }
+# the SWAMP maps have no access, these are from the HGCROC3 manual:
+# Top registers 8-20 hold outputs, status and counters set by the chip,
+# the HalfWise sub-blocks broadcast writes to the channels of a half
+read_only = {
+    'TOP': {'B_OUT', 'SROUT', 'STATUSL', 'STATUSR', 'LOCK_COUNT',
+            'FC_ERROR_COUNT', 'ERR_COUNTL', 'ERR_COUNTR'}
+}
+write_only_types = {'HALFWISE'}
+
+
+def access_of(subblock_typename, parameter_name):
+    if subblock_typename in write_only_types:
+        return 'WO'
+    if parameter_name in read_only.get(subblock_typename, set()):
+        return 'RO'
+    return 'RW'
+
+
 subblock_types = {}
 subblocks = {}
 for block_name, block_node in byte_pair_map.items():
@@ -139,6 +159,8 @@ for block_name, block_node in byte_pair_map.items():
             name.upper(): Parameter.from_swamp_parameter(node)
             for name, node in subblock_node.items()
         }
+        for name, parameter in subblock_parameters.items():
+            parameter.access = access_of(subblock_typename, name)
         if block_name not in subblock_types:
             subblock_types[subblock_typename] = subblock_parameters
         else:

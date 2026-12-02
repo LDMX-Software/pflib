@@ -19,6 +19,8 @@ ECON::ECON(std::shared_ptr<I2C> i2c, uint8_t econ_base_addr,
       compiler_{Compiler::get(type_version)},
       type_{type_version} {
   econ_reg_nbytes_lut_ = compiler_.build_register_byte_lut();
+  // all ECON registers are on page 0
+  readback_masks_ = compiler_.readback_masks()[0];
 
   pflib_log(debug) << "ECON base addr " << packing::hex(econ_base_);
 }
@@ -59,24 +61,6 @@ std::vector<uint8_t> newParam(std::vector<uint8_t> prev_value,
 
   return new_data;
 }
-
-/**
- * Write-only registers, access: wo in
- * register_maps/ECON{D,T}_I2C_params_regmap.yaml: ChErr clear/write enables,
- * ClocksAndResets action resets, strobes (ECON-D RocDaqCtrl 0x40f and
- * Watchdog 0xd55, ECON-T Misc 0xce0). They read back 0, so the readback
- * check skips them. In the ESA26 logs (12 Nov to 1 Dec 2026) these were
- * the only registers that mismatched on both attempts on a quiet bus
- * (0x40f 295 of 295, 0xce0 28 of 28, 0xd55 4 of 4). Other persistent
- * mismatches (e.g. the aligner snapshot BX 0x396/0x397) read the previous
- * or a garbled value next to ROC pointer readback errors: failed writes.
- */
-static const std::set<int> ECOND_WRITE_ONLY = {
-    0x300, 0x304, 0x308, 0x30c, 0x310, 0x314, 0x318, 0x31c,
-    0x320, 0x324, 0x328, 0x32c, 0x3c4, 0x40f, 0xd55};
-static const std::set<int> ECONT_WRITE_ONLY = {
-    0x300, 0x304, 0x308, 0x30c, 0x310, 0x314, 0x318,
-    0x31c, 0x320, 0x324, 0x328, 0x32c, 0x3c4, 0xce0};
 
 static const uint64_t ADDR_RUNBIT = 0x03C5;
 static const uint32_t MASK_RUNBIT = 1;
@@ -210,14 +194,14 @@ void ECON::setValues(int reg_addr, const std::vector<uint8_t>& values) {
   // perform write, then read back (a garbled I2C transfer can land elsewhere)
   i2c_->general_write_read(econ_base_, wbuf, values.size());
 
-  // write-only bytes read back 0, leave them out of the check
-  const auto& write_only =
-      (type_ == "econt") ? ECONT_WRITE_ONLY : ECOND_WRITE_ONLY;
-  std::vector<bool> check(values.size());
+  // compare only the bits of read-write parameters: write-only bits
+  // (strobes, resets) read back 0 and read-only bits are set by the chip
+  std::vector<uint8_t> check(values.size(), 0xff);
   bool any_check{false};
   for (size_t i = 0; i < values.size(); ++i) {
-    check[i] = (write_only.count(reg_addr + int(i)) == 0);
-    any_check = any_check or check[i];
+    auto it = readback_masks_.find(reg_addr + int(i));
+    if (it != readback_masks_.end()) check[i] = it->second;
+    any_check = any_check or check[i] != 0;
   }
   if (not any_check) return;
 
@@ -226,8 +210,8 @@ void ECON::setValues(int reg_addr, const std::vector<uint8_t>& values) {
     std::vector<uint8_t> back = getValues(reg_addr, values.size());
     oss.str("");
     for (size_t i = 0; i < values.size(); ++i) {
-      if (not check[i]) continue;
-      if (back.size() > i and back[i] == values[i]) continue;
+      if (check[i] == 0) continue;
+      if (back.size() > i and ((back[i] ^ values[i]) & check[i]) == 0) continue;
       oss << std::hex << " [0x" << (reg_addr + int(i)) << "] wrote 0x"
           << int(values[i]) << " read ";
       if (back.size() > i) {
@@ -334,7 +318,9 @@ std::map<int, std::map<int, uint8_t>> ECON::getRegisters(
 }
 
 std::map<int, std::map<int, uint8_t>> ECON::applyParameters(
-    const std::map<std::string, std::map<std::string, uint64_t>>& parameters) {
+    const std::map<std::string, std::map<std::string, uint64_t>>&
+        all_parameters) {
+  auto parameters = compiler_.drop_read_only(all_parameters);
   /**
    * 1. get registers YAML file contains by compiling without defaults
    */
