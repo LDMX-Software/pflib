@@ -4,4 +4,5 @@ target:
   rocmask: 0x36 # ROC1, 2, 4, 5; ROC0 and ROC3 do not answer on I2C
   dev: "/dev/datadev_1"
   roc_i2c_khz: 200
+  roc_i2c_scl_push_pull: 1
 calib: config/calib/ecal-smm-esa-l0/2026-11-22-100V.yaml
