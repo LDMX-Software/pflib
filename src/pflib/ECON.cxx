@@ -517,12 +517,20 @@ ECON::RegisterDiff ECON::compareParameters(
     }
   }
 
+  // only read-write bits are configuration
+  auto masks = compiler.readback_masks()[0];
+  auto mask_of = [&](int addr) {
+    auto m = masks.find(addr);
+    return (m == masks.end()) ? uint8_t(0xff) : m->second;
+  };
   RegisterDiff diff;
   for (const auto& [addr, val] : want[0]) {
-    if (chip[0].at(addr) == val) continue;
+    uint8_t m = mask_of(addr);
+    if (((chip[0].at(addr) ^ val) & m) == 0) continue;
     // read again, a garbled read is not a garbled register
     uint8_t got = getValues(addr, 1).at(0);
-    if (got != val) diff[addr] = {got, val};
+    // keep the other bits as read, a repair must not fire strobes
+    if ((got ^ val) & m) diff[addr] = {got, uint8_t((got & ~m) | (val & m))};
   }
   return diff;
 }

@@ -689,13 +689,18 @@ static Settings config_defaults(Compiler& compiler) {
   return params;
 }
 
-static ROC::RegisterDiff compare_registers(const Registers& chip,
-                                           const Registers& want) {
+static ROC::RegisterDiff compare_registers(
+    const Registers& chip, const Registers& want,
+    const std::function<uint8_t(int, int)>& mask_of) {
   ROC::RegisterDiff diff;
   for (const auto& [page, regs] : want) {
     for (const auto& [reg, val] : regs) {
       uint8_t got = chip.at(page).at(reg);
-      if (got != val) diff[page][reg] = {got, val};
+      // read-only and write-only bits are not configuration
+      uint8_t m = mask_of(page, reg);
+      if ((got ^ val) & m) {
+        diff[page][reg] = {got, uint8_t((got & ~m) | (val & m))};
+      }
     }
   }
   return diff;
@@ -774,7 +779,8 @@ ROC::RegisterDiff ROC::compareImage(const std::string& filepath) {
 ROC::RegisterDiff ROC::confirmDiff(
     const Registers& selected, Registers chip,
     const std::function<Registers(const Registers&)>& want_of) {
-  auto first = compare_registers(chip, want_of(chip));
+  auto mask_of = [this](int page, int reg) { return readbackMask(page, reg); };
+  auto first = compare_registers(chip, want_of(chip), mask_of);
   if (first.empty()) return first;
   // a bad read can repeat within one readPage, so read the pages again
   Registers again;
@@ -782,7 +788,7 @@ ROC::RegisterDiff ROC::confirmDiff(
   for (const auto& [page, regs] : getRegisters(again)) {
     for (const auto& [reg, val] : regs) chip[page][reg] = val;
   }
-  auto second = compare_registers(chip, want_of(chip));
+  auto second = compare_registers(chip, want_of(chip), mask_of);
   RegisterDiff confirmed;
   for (const auto& [page, regs] : first) {
     for (const auto& [reg, vals] : regs) {
