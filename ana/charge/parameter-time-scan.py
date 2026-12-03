@@ -463,7 +463,7 @@ def heatmaps(
     """
     groups, param_name = get_params(samples, 0)
 
-    times = np.sort(group_df['time'].unique())
+    times = np.sort(samples['time'].unique())
 
     mp = (times[:-1] + times[1:])/2 #midpoint between middle of timebins = actual timepoints
     x_edges = np.concatenate(([times[0] - (mp[0]-times[0])], mp, [times[-1] + (times[-1] - mp[-1])]))
