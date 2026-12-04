@@ -143,6 +143,81 @@ static void econ_status(const std::string& cmd, Target* tgt) {
   printf(" %18s: %d\n", "Run Mode", econ.isRunMode());
 }
 
+/// split a space separated list of file names
+static std::vector<std::string> split_files(const std::string& list) {
+  std::vector<std::string> files;
+  std::istringstream ss{list};
+  for (std::string f; ss >> f;) files.push_back(f);
+  return files;
+}
+
+/// print each register that differs with the parameters in it
+static void print_diff(pflib::ECON& econ, int iecon,
+                       const pflib::ECON::RegisterDiff& diff) {
+  for (const auto& [addr, vals] : diff) {
+    auto [got, want] = vals;
+    std::string names;
+    for (const auto& name : econ.describe(addr, got ^ want)) {
+      names += " " + name;
+    }
+    printf("  ECON %d 0x%04x: chip 0x%02x want 0x%02x [%s ]\n", iecon, addr,
+           got, want, names.c_str());
+  }
+}
+
+static const int MAX_REPAIRS = 3;
+
+/**
+ * Compare ECONs with the settings files applied to them
+ *
+ * Ends with one line for scripts:
+ * `VERIFY_CONFIG OK|FAIL|REPAIRED econs=N bad_econs=M registers=K repaired=R`.
+ * An ECON that does not answer counts as bad. With repair, the registers
+ * that differ are rewritten and all ECONs are compared again, up to
+ * MAX_REPAIRS times, since a rewrite can stray as well.
+ *
+ * @param[in] pft active target
+ * @param[in] files ECON id -> settings files in the order they were applied
+ * @param[in] repair rewrite the registers that differ
+ * @return true if all ECONs match at the end
+ */
+static bool verify_econs(Target* pft,
+                         const std::map<int, std::vector<std::string>>& files,
+                         bool repair) {
+  int n_bad{0}, n_regs{0}, n_repaired{0};
+  for (int pass{0}; pass <= (repair ? MAX_REPAIRS : 0); pass++) {
+    n_bad = 0;
+    n_regs = 0;
+    int n_rewritten{0};
+    for (const auto& [iecon, econ_files] : files) {
+      try {
+        auto& econ{pft->econ(iecon)};
+        auto diff = econ.compareParameters(econ_files);
+        print_diff(econ, iecon, diff);
+        printf("ECON %d: %zu registers differ\n", iecon, diff.size());
+        n_regs += diff.size();
+        if (not diff.empty()) n_bad++;
+        if (repair and pass < MAX_REPAIRS and not diff.empty()) {
+          econ.repair(diff);
+          n_rewritten += diff.size();
+        }
+      } catch (const pflib::Exception& e) {
+        printf("ECON %d not verified [%s]: %s\n", iecon, e.name().c_str(),
+               e.message().c_str());
+        n_bad++;
+      }
+    }
+    if (n_rewritten == 0) break;
+    n_repaired += n_rewritten;
+    printf("rewrote %d registers, comparing again\n", n_rewritten);
+  }
+  std::string verdict =
+      n_bad > 0 ? "FAIL" : (n_repaired > 0 ? "REPAIRED" : "OK");
+  printf("VERIFY_CONFIG %s econs=%zu bad_econs=%d registers=%d repaired=%d\n",
+         verdict.c_str(), files.size(), n_bad, n_regs, n_repaired);
+  return n_bad == 0;
+}
+
 /**
  * ECON menu commands
  *
@@ -161,6 +236,7 @@ static void econ_status(const std::string& cmd, Target* tgt) {
  * - READ : pflib::ECON::readParameter
  * - READCONFIG : Read parameters from a YAML file
  * - VERIFY : pflib::ECON::compareParameters with settings files
+ * - VERIFY_ALL : VERIFY for every ECON of the target, with repair passes
  * - DUMP : pflib::ECON::dumpSettings with decompile=true
  * - ECON_SNAPSHOT : Outputs snapshot of ECON channels
  *
@@ -178,6 +254,22 @@ static void econ(const std::string& cmd, Target* pft) {
     print_econs(pft);
     pftool::state.iecon =
         pftool::readline_int("Which ECON to manage: ", pftool::state.iecon);
+  }
+  if (cmd == "VERIFY_ALL") {
+    std::map<int, std::vector<std::string>> files;
+    for (int iecon : pft->econ_ids()) {
+      auto list = split_files(pftool::readline(
+          "Settings files for ECON " + std::to_string(iecon) + " (" +
+              pft->econ(iecon).type() +
+              ") in the order they were applied (empty to skip): ",
+          ""));
+      if (not list.empty()) files[iecon] = list;
+    }
+    bool repair =
+        pftool::readline_bool("Rewrite registers that differ? ", false);
+    if (files.empty()) printf("no settings files, nothing to compare\n");
+    verify_econs(pft, files, repair);
+    return;
   }
   pflib::ECON& econ = pft->econ(pftool::state.iecon);
   if (cmd == "PAGENAMES") {
@@ -232,22 +324,12 @@ static void econ(const std::string& cmd, Target* pft) {
     econ.loadParameters(fname, prepend_defaults);
   }
   if (cmd == "VERIFY") {
-    std::istringstream list{pftool::readline(
-        "Settings files in the order they were applied (space separated): ")};
-    std::vector<std::string> files;
-    for (std::string f; list >> f;) files.push_back(f);
+    auto files = split_files(pftool::readline(
+        "Settings files in the order they were applied (space separated): "));
     bool repair =
         pftool::readline_bool("Rewrite registers that differ? ", false);
     auto diff = econ.compareParameters(files);
-    for (const auto& [addr, vals] : diff) {
-      auto [got, want] = vals;
-      std::string names;
-      for (const auto& name : econ.describe(addr, got ^ want)) {
-        names += " " + name;
-      }
-      printf("  0x%04x: chip 0x%02x want 0x%02x [%s ]\n", addr, got, want,
-             names.c_str());
-    }
+    print_diff(econ, pftool::state.iecon, diff);
     std::string verdict = diff.empty() ? "OK" : "FAIL";
     if (repair and not diff.empty()) {
       econ.repair(diff);
@@ -328,6 +410,8 @@ auto menu_econ =
         ->line("DUMP", "dump parameters", econ)
         ->line("READCONFIG", "read a yaml file", econ)
         ->line("VERIFY", "compare the chip with settings files", econ)
+        ->line("VERIFY_ALL", "compare every ECON with its settings files",
+               econ)
         ->line("READ", "read one parameter and page", econ)
         ->line("SNAPSHOT", "Output snapshot of ECON channels", econ);
 
