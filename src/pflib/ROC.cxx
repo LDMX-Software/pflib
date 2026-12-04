@@ -652,16 +652,14 @@ void ROC::dumpSettings(const std::string& filename, bool should_decompile,
 }
 
 /**
- * Run state and chip-driven status, not configuration
+ * Run state and PLL status, not configuration
  *
- * PLL_LOCKED_SC follows the PLL, the others are read-only status and
- * counters (see the HGCROC3 manual, Top sub-block registers 8-20).
+ * These are read-write in the register map, so the Compiler access does
+ * not cover them. Read-only parameters are already left out of the
+ * defaults and masked out of the readback.
  */
 static const std::set<std::pair<std::string, std::string>> NOT_CONFIG = {
-    {"TOP", "RUNL"},       {"TOP", "RUNR"},       {"TOP", "PLL_LOCKED_SC"},
-    {"TOP", "B_OUT"},      {"TOP", "SROUT"},      {"TOP", "STATUSL"},
-    {"TOP", "STATUSR"},    {"TOP", "LOCK_COUNT"}, {"TOP", "FC_ERROR_COUNT"},
-    {"TOP", "ERR_COUNTL"}, {"TOP", "ERR_COUNTR"}};
+    {"TOP", "RUNL"}, {"TOP", "RUNR"}, {"TOP", "PLL_LOCKED_SC"}};
 
 static Settings config_only(const Settings& settings) {
   Settings kept;
@@ -676,11 +674,14 @@ static Settings config_only(const Settings& settings) {
   return kept;
 }
 
-/// defaults of every writable parameter except HALFWISE and state
+/// defaults of every readable parameter except state
 static Settings config_defaults(Compiler& compiler) {
   Settings params = config_only(compiler.defaults());
+  // reads of write-only pages do not return what was written
+  auto wo_pages = compiler.write_only_pages();
   for (auto it = params.begin(); it != params.end();) {
-    if (it->first.starts_with("HALFWISE_")) {
+    auto regs = compiler.getRegisters(it->first);
+    if (not regs.empty() and wo_pages.count(regs.begin()->first)) {
       it = params.erase(it);
     } else {
       ++it;
