@@ -205,6 +205,53 @@ std::map<uint16_t, size_t> Compiler::build_register_byte_lut() {
   return reg_byte_lut;
 }
 
+std::map<int, std::map<int, uint8_t>> Compiler::mask(
+    const std::map<std::string, std::map<std::string, uint64_t>>& settings) {
+  std::map<int, std::map<int, uint8_t>> bits;
+  for (const auto& [page, params] : settings) {
+    std::string page_name = upper_cp(page);
+    auto page_it = parameter_lut_.find(page_name);
+    if (page_it == parameter_lut_.end()) {
+      PFEXCEPTION_RAISE("NotFound", "The page named '" + page +
+                                        "' is not found in the look up table.");
+    }
+    int page_id = page_it->second.first;
+    const auto& page_lut{page_it->second.second};
+    for (const auto& [param, val] : params) {
+      auto param_it = page_lut.find(upper_cp(param));
+      if (param_it == page_lut.end()) {
+        PFEXCEPTION_RAISE("NotFound",
+                          "The parameter named '" + param +
+                              "' is not found in the look up table for page " +
+                              page);
+      }
+      for (const RegisterLocation& location : param_it->second.registers) {
+        bits[page_id][location.reg] |=
+            static_cast<uint8_t>(location.mask << location.min_bit);
+      }
+    }
+  }
+  return bits;
+}
+
+std::vector<std::string> Compiler::describe(int page_id, int reg,
+                                            uint8_t bits) {
+  std::vector<std::string> names;
+  for (const auto& [page_name, page_spec] : parameter_lut_) {
+    if (page_spec.first != page_id) continue;
+    for (const auto& [param_name, spec] : page_spec.second) {
+      for (const RegisterLocation& location : spec.registers) {
+        if (location.reg == reg and
+            ((location.mask << location.min_bit) & bits) != 0) {
+          names.push_back(page_name + "." + param_name);
+          break;
+        }
+      }
+    }
+  }
+  return names;
+}
+
 std::vector<int> Compiler::get_known_pages() {
   std::vector<int> known_pages;
   known_pages.reserve(parameter_lut_.size());

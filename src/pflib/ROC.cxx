@@ -5,6 +5,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <set>
 
 #include "pflib/packing/Hex.h"
 #include "pflib/utility/intel_hex.h"
@@ -68,18 +69,35 @@ static const int MAX_NBYTES = 16;
  * A misheard I2C address on a noisy bus sends the pointer bytes to another
  * sub-register, so the following read or write lands in the wrong place.
  * Read R0 and R1 back before trusting the pointer.
+ *
+ * Stray bytes on the chip equal the R1 value, so R1 is only written when
+ * it changes: when the last pointer set had the same high byte and R1
+ * still reads so.
  */
 void ROC::setPointer(uint16_t addr) {
+  uint8_t high = (addr >> 8) & 0xff;
   for (int i_try{0}; i_try < MAX_TRIES; i_try++) {
+    // unknown until the readback matches, also if a transaction throws
+    int known = r1_;
+    r1_ = -1;
     i2c_->write_byte(roc_base_ + 0, addr & 0xff);
-    i2c_->write_byte(roc_base_ + 1, (addr >> 8) & 0xff);
+    bool keep = (known == high) and i2c_->read_byte(roc_base_ + 1) == high;
+    if (not keep) i2c_->write_byte(roc_base_ + 1, high);
     uint16_t got = i2c_->read_byte(roc_base_ + 0) |
                    (uint16_t(i2c_->read_byte(roc_base_ + 1)) << 8);
-    if (got == addr) return;
+    if (got == addr) {
+      r1_ = high;
+      return;
+    }
     pflib_log(warn) << "I2C pointer readback " << pflib::packing::hex(got)
                     << " != " << pflib::packing::hex(addr);
   }
   PFEXCEPTION_RAISE("I2CPointer", "Failed to set the ROC register pointer");
+}
+
+void ROC::autoIncremented(uint16_t addr, int n) {
+  // R3 moved R1 on
+  if (((addr + n) >> 8) != (addr >> 8)) r1_ = -1;
 }
 
 int ROC::countI2CErrors(int n_tries) {
@@ -108,6 +126,7 @@ int ROC::countI2CErrors(int n_tries) {
       errors++;
     }
   }
+  r1_ = -1;
   return errors;
 }
 
@@ -139,9 +158,11 @@ std::vector<uint8_t> ROC::readPage(int ipage, int len) {
         uint16_t addr = page_base_addr + (len - n_bytes_left);
         if (not pointer_ok) setPointer(addr);
         auto chunk = i2c_->general_write_read(roc_base_ + 3, {}, n_read);
+        autoIncremented(addr, n_read);
         // read twice, a corrupted transfer rarely repeats
         setPointer(addr);
         auto again = i2c_->general_write_read(roc_base_ + 3, {}, n_read);
+        autoIncremented(addr, n_read);
         if (again != chunk) {
           PFEXCEPTION_RAISE("I2CReadMismatch",
                             "two reads of the same chunk differ");
@@ -172,6 +193,10 @@ std::vector<uint8_t> ROC::readPage(int ipage, int len) {
 }
 
 void ROC::writePage(int ipage, std::vector<uint8_t> vals) {
+  writeRun(ipage, 0, vals);
+}
+
+void ROC::writeRun(int ipage, int start, const std::vector<uint8_t>& vals) {
   i2c_->set_bus_speed(bus_khz_);
 
   /**
@@ -180,7 +205,7 @@ void ROC::writePage(int ipage, std::vector<uint8_t> vals) {
    * (write or read) is done on R3 instead of R2.
    */
 
-  uint16_t page_base_addr = (ipage << 5);
+  uint16_t page_base_addr = (ipage << 5) + start;
 
   auto start_byte = vals.begin();
   bool pointer_ok{false};
@@ -197,10 +222,18 @@ void ROC::writePage(int ipage, std::vector<uint8_t> vals) {
         uint16_t addr = page_base_addr + (start_byte - vals.begin());
         if (not pointer_ok) setPointer(addr);
         i2c_->general_write_read(roc_base_ + 3, chunk, 0);
+        autoIncremented(addr, chunk.size());
         // read back what landed
         setPointer(addr);
         auto got = i2c_->general_write_read(roc_base_ + 3, {}, chunk.size());
-        if (got != chunk) {
+        autoIncremented(addr, chunk.size());
+        // only read-write bits read back what was written
+        bool differs = (got.size() != chunk.size());
+        for (size_t i{0}; not differs and i < chunk.size(); i++) {
+          int reg = (addr & 0x1f) + i;
+          differs = ((got[i] ^ chunk[i]) & readbackMask(ipage, reg)) != 0;
+        }
+        if (differs) {
           PFEXCEPTION_RAISE("I2CWriteMismatch",
                             "chunk read back differs from what was written");
         }
@@ -356,9 +389,21 @@ void ROC::setValue(int page, int offset, uint8_t value) {
 }
 
 void ROC::setRegisters(const std::map<int, std::map<int, uint8_t>>& registers) {
-  for (auto& page : registers) {
-    for (auto& reg : page.second) {
-      this->setValue(page.first, reg.first, reg.second);
+  // consecutive registers go in R3 chunks, about 10x fewer transactions
+  for (const auto& [page, regs] : registers) {
+    auto it = regs.begin();
+    while (it != regs.end()) {
+      int start = it->first;
+      std::vector<uint8_t> run;
+      while (it != regs.end() and it->first == start + int(run.size())) {
+        run.push_back(it->second);
+        ++it;
+      }
+      if (run.size() == 1) {
+        setValue(page, start, run[0]);
+      } else {
+        writeRun(page, start, run);
+      }
     }
   }
 }
@@ -384,9 +429,12 @@ std::map<int, std::map<int, uint8_t>> ROC::getRegisters(
      */
     for (auto& page : selected) {
       int page_id = page.first;
-      std::vector<uint8_t> on_chip_reg_values =
-          readPage(page_id, N_REGISTERS_PER_PAGE);
-      for (int i{0}; i < N_REGISTERS_PER_PAGE; i++) {
+      if (page.second.empty()) continue;
+      // stop after the last selected register, channel pages fit in one chunk
+      int len = page.second.rbegin()->first + 1;
+      if (len > N_REGISTERS_PER_PAGE) len = N_REGISTERS_PER_PAGE;
+      std::vector<uint8_t> on_chip_reg_values = readPage(page_id, len);
+      for (int i{0}; i < len; i++) {
         // skip un-touched registers
         if (page.second.find(i) == page.second.end()) continue;
         chip_reg[page_id][i] = on_chip_reg_values.at(i);
@@ -446,21 +494,21 @@ std::map<std::string, std::map<std::string, uint64_t>> ROC::defaults() {
   return compiler_.defaults();
 }
 
-std::map<int, std::map<int, uint8_t>> ROC::applyParameters(
-    const std::map<std::string, std::map<std::string, uint64_t>>&
-        all_parameters) {
-  auto parameters = compiler_.drop_read_only(all_parameters);
-  /**
-   * Step 1. get registers YAML file contains by compiling without defaults
-   *    - we need to re-map the HALFWISE parameters to their corresponding
-   * channels so that the "touched" registers are appropriately resolved to the
-   * CH_## ones instead of the write-only HALFWISE_# ones
-   */
+using Settings = std::map<std::string, std::map<std::string, uint64_t>>;
+using Registers = std::map<int, std::map<int, uint8_t>>;
+
+/**
+ * Re-map the HALFWISE parameters to their corresponding channels so that
+ * the "touched" registers are the CH_## ones instead of the write-only
+ * HALFWISE_# ones
+ *
+ * @note Copying the HALFWISE_# parameters into the constituent CH_##
+ * parameters will increasing compile and load times since it multiples the
+ * number of registers we need to read/write by a factor of 36.
+ */
+static Settings expand_halfwise(const Settings& parameters) {
   auto affected_parameters = parameters;
   for (int half{0}; half < 2; half++) {
-    /// @note Copying the HALFWISE_# parameters into the constituent CH_##
-    /// parameters will increasing compile and load times since it multiples the
-    /// number of registers we need to read/write by a factor of 36.
     std::string halfwise = "HALFWISE_" + std::to_string(half);
     if (auto page_it = affected_parameters.find(halfwise);
         page_it != affected_parameters.end()) {
@@ -472,7 +520,18 @@ std::map<int, std::map<int, uint8_t>> ROC::applyParameters(
       affected_parameters.erase(affected_parameters.find(halfwise));
     }
   }
-  auto touched_registers = compiler_.compile(affected_parameters);
+  return affected_parameters;
+}
+
+std::map<int, std::map<int, uint8_t>> ROC::applyParameters(
+    const std::map<std::string, std::map<std::string, uint64_t>>&
+        all_parameters) {
+  auto parameters = compiler_.drop_read_only(all_parameters);
+  /**
+   * Step 1. get registers YAML file contains by compiling without defaults
+   *    - HALFWISE parameters are mapped onto their channels
+   */
+  auto touched_registers = compiler_.compile(expand_halfwise(parameters));
   /**
    * Step 2. get the current register values on the chip for the registers that
    * are affected
@@ -590,6 +649,173 @@ void ROC::dumpSettings(const std::string& filename, bool should_decompile,
   }
 
   f.flush();
+}
+
+/**
+ * Run state and PLL status, not configuration
+ *
+ * These are read-write in the register map, so the Compiler access does
+ * not cover them. Read-only parameters are already left out of the
+ * defaults and masked out of the readback.
+ */
+static const std::set<std::pair<std::string, std::string>> NOT_CONFIG = {
+    {"TOP", "RUNL"}, {"TOP", "RUNR"}, {"TOP", "PLL_LOCKED_SC"}};
+
+static Settings config_only(const Settings& settings) {
+  Settings kept;
+  for (const auto& [page, params] : settings) {
+    std::string PAGE{upper_cp(page)};
+    for (const auto& [param, val] : params) {
+      std::string PARAM{upper_cp(param)};
+      if (NOT_CONFIG.count({PAGE, PARAM})) continue;
+      kept[PAGE][PARAM] = val;
+    }
+  }
+  return kept;
+}
+
+/// defaults of every readable parameter except state
+static Settings config_defaults(Compiler& compiler) {
+  Settings params = config_only(compiler.defaults());
+  // reads of write-only pages do not return what was written
+  auto wo_pages = compiler.write_only_pages();
+  for (auto it = params.begin(); it != params.end();) {
+    auto regs = compiler.getRegisters(it->first);
+    if (not regs.empty() and wo_pages.count(regs.begin()->first)) {
+      it = params.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  return params;
+}
+
+static ROC::RegisterDiff compare_registers(
+    const Registers& chip, const Registers& want,
+    const std::function<uint8_t(int, int)>& mask_of) {
+  ROC::RegisterDiff diff;
+  for (const auto& [page, regs] : want) {
+    for (const auto& [reg, val] : regs) {
+      uint8_t got = chip.at(page).at(reg);
+      // read-only and write-only bits are not configuration
+      uint8_t m = mask_of(page, reg);
+      if ((got ^ val) & m) {
+        diff[page][reg] = {got, uint8_t((got & ~m) | (val & m))};
+      }
+    }
+  }
+  return diff;
+}
+
+ROC::RegisterDiff ROC::compareParameters(const std::vector<Settings>& layers,
+                                         bool from_reset) {
+  // after a hard reset every parameter starts at its default
+  std::vector<Settings> expanded;
+  if (from_reset) expanded.push_back(config_defaults(compiler_));
+  for (const auto& layer : layers) {
+    expanded.push_back(config_only(expand_halfwise(layer)));
+  }
+  // registers touched by any layer
+  Registers touched;
+  for (const auto& layer : expanded) {
+    for (const auto& [page, regs] : compiler_.compile(layer)) {
+      for (const auto& [reg, val] : regs) touched[page][reg] = 0;
+    }
+  }
+  // an empty selection would read the whole chip
+  if (touched.empty()) return {};
+
+  return confirmDiff(touched, getRegisters(touched),
+                     [&](const Registers& chip) {
+                       auto want = chip;
+                       for (const auto& layer : expanded) {
+                         for (const auto& [page, params] : layer) {
+                           for (const auto& [param, val] : params) {
+                             compiler_.compile(page, param, val, want);
+                           }
+                         }
+                       }
+                       return want;
+                     });
+}
+
+ROC::RegisterDiff ROC::compareImage(const std::string& filepath) {
+  Registers image;
+  utility::intel_hex::Reader r{filepath};
+  while (r.next()) {
+    const auto& d = r.get();
+    const auto& bytes = d.get_bytes();
+    for (int reg{0}; reg < int(bytes.size()); reg++) {
+      image[d.addr()][reg] = bytes.at(reg);
+    }
+  }
+
+  auto mask = compiler_.mask(config_defaults(compiler_));
+
+  Registers selected;
+  for (const auto& [page, regs] : mask) {
+    auto page_it = image.find(page);
+    if (page_it == image.end()) continue;
+    for (const auto& [reg, bits] : regs) {
+      if (bits != 0 and page_it->second.count(reg)) selected[page][reg] = 0;
+    }
+  }
+  if (selected.empty()) {
+    PFEXCEPTION_RAISE("BadImage", filepath + " has no configuration registers");
+  }
+
+  return confirmDiff(
+      selected, getRegisters(selected), [&](const Registers& chip) {
+        auto want = chip;
+        for (auto& [page, regs] : want) {
+          for (auto& [reg, val] : regs) {
+            uint8_t bits = mask.at(page).at(reg);
+            val = (val & ~bits) | (image.at(page).at(reg) & bits);
+          }
+        }
+        return want;
+      });
+}
+
+ROC::RegisterDiff ROC::confirmDiff(
+    const Registers& selected, Registers chip,
+    const std::function<Registers(const Registers&)>& want_of) {
+  auto mask_of = [this](int page, int reg) { return readbackMask(page, reg); };
+  auto first = compare_registers(chip, want_of(chip), mask_of);
+  if (first.empty()) return first;
+  // a bad read can repeat within one readPage, so read the pages again
+  Registers again;
+  for (const auto& [page, regs] : first) again[page] = selected.at(page);
+  for (const auto& [page, regs] : getRegisters(again)) {
+    for (const auto& [reg, val] : regs) chip[page][reg] = val;
+  }
+  auto second = compare_registers(chip, want_of(chip), mask_of);
+  RegisterDiff confirmed;
+  for (const auto& [page, regs] : first) {
+    for (const auto& [reg, vals] : regs) {
+      auto page_it = second.find(page);
+      if (page_it != second.end() and page_it->second.count(reg)) {
+        confirmed[page][reg] = page_it->second.at(reg);
+      } else {
+        pflib_log(warn) << "page " << page << " reg " << reg << ": read 0x"
+                        << std::hex << int(vals.first) << ", re-read matches"
+                        << std::dec;
+      }
+    }
+  }
+  return confirmed;
+}
+
+void ROC::repair(const RegisterDiff& diff) {
+  Registers want;
+  for (const auto& [page, regs] : diff) {
+    for (const auto& [reg, vals] : regs) want[page][reg] = vals.second;
+  }
+  setRegisters(want);
+}
+
+std::vector<std::string> ROC::describe(int page, int reg, uint8_t bits) {
+  return compiler_.describe(page, reg, bits);
 }
 
 TempParameters<ROC>::Builder ROC::testParameters() {

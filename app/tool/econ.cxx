@@ -2,6 +2,8 @@
  * @file econ.cxx
  * ECON menu commands and support functions
  */
+#include <sstream>
+
 #include "./econ_snapshot.h"
 #include "pftool.h"
 
@@ -158,6 +160,7 @@ static void econ_status(const std::string& cmd, Target* tgt) {
  * - LOAD : Load parameters from a YAML file
  * - READ : pflib::ECON::readParameter
  * - READCONFIG : Read parameters from a YAML file
+ * - VERIFY : pflib::ECON::compareParameters with settings files
  * - DUMP : pflib::ECON::dumpSettings with decompile=true
  * - ECON_SNAPSHOT : Outputs snapshot of ECON channels
  *
@@ -227,6 +230,31 @@ static void econ(const std::string& cmd, Target* pft) {
         "manual for any values not provided? ",
         false);
     econ.loadParameters(fname, prepend_defaults);
+  }
+  if (cmd == "VERIFY") {
+    std::istringstream list{pftool::readline(
+        "Settings files in the order they were applied (space separated): ")};
+    std::vector<std::string> files;
+    for (std::string f; list >> f;) files.push_back(f);
+    bool repair =
+        pftool::readline_bool("Rewrite registers that differ? ", false);
+    auto diff = econ.compareParameters(files);
+    for (const auto& [addr, vals] : diff) {
+      auto [got, want] = vals;
+      std::string names;
+      for (const auto& name : econ.describe(addr, got ^ want)) {
+        names += " " + name;
+      }
+      printf("  0x%04x: chip 0x%02x want 0x%02x [%s ]\n", addr, got, want,
+             names.c_str());
+    }
+    std::string verdict = diff.empty() ? "OK" : "FAIL";
+    if (repair and not diff.empty()) {
+      econ.repair(diff);
+      verdict = econ.compareParameters(files).empty() ? "REPAIRED" : "FAIL";
+    }
+    printf("VERIFY_CONFIG %s econ=%d registers=%zu\n", verdict.c_str(),
+           pftool::state.iecon, diff.size());
   }
   if (cmd == "READ") {
     auto page = pftool::readline("Page? ", pftool::state.econ_page_names(econ));
@@ -299,6 +327,7 @@ auto menu_econ =
         ->line("LOAD", "load all parameters", econ)
         ->line("DUMP", "dump parameters", econ)
         ->line("READCONFIG", "read a yaml file", econ)
+        ->line("VERIFY", "compare the chip with settings files", econ)
         ->line("READ", "read one parameter and page", econ)
         ->line("SNAPSHOT", "Output snapshot of ECON channels", econ);
 
