@@ -294,7 +294,7 @@ static Settings zs_settings(Target* tgt, const Peds& ped,
   auto& zs = settings["ZS"];
   std::set<int> used_erx;
   for (const auto& [i_roc, peds] : ped) {
-    int c_min{255}, c_max{0}, n_masked{0};
+    int c_min{255}, c_max{0}, n_masked{0}, n_clipped{0};
     for (int half{0}; half < 2; half++) {
       int erx = half == 0 ? roc_half_to_erx.at(i_roc).first
                           : roc_half_to_erx.at(i_roc).second;
@@ -305,7 +305,9 @@ static Settings zs_settings(Target* tgt, const Peds& ped,
         int c{255};
         if (slot != 18 and not mask) {
           int ch = 36 * half + (slot < 18 ? slot : slot - 1);
-          c = std::clamp<int>(std::lround(peds[ch]) + margin.at(i_roc), 0, 255);
+          int c_want = std::lround(peds[ch]) + margin.at(i_roc);
+          n_clipped += c_want > 255;
+          c = std::clamp(c_want, 0, 255);
           c_min = std::min(c_min, c);
           c_max = std::max(c_max, c);
         }
@@ -320,6 +322,11 @@ static Settings zs_settings(Target* tgt, const Peds& ped,
     pflib_log(info) << "ROC " << i_roc << ": T " << margin.at(i_roc)
                     << ", c from " << c_min << " to " << c_max << ", "
                     << n_masked << " masked";
+    if (n_clipped > 0) {
+      pflib_log(warn) << "ROC " << i_roc << ": pedestal + T above 255 in "
+                      << n_clipped
+                      << " channels, c clipped: lower the pedestals";
+    }
   }
   int n_other{0};
   for (const auto& [erx, slot] : masks) n_other += used_erx.count(erx) == 0;
