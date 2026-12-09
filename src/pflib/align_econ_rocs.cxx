@@ -171,7 +171,7 @@ bool align_phase(Target* tgt, pflib::ECON& econ, std::vector<int> channels) {
   }
 }
 
-void align_word(Target* tgt, pflib::ECON& econ, std::vector<int> channels,
+bool align_word(Target* tgt, pflib::ECON& econ, std::vector<int> channels,
                 bool on_zcu) {
   // print ROC status
   pflib_log(debug) << "ROC_WORD_IDLE_FRAME: 0x" << std::hex
@@ -303,6 +303,7 @@ void align_word(Target* tgt, pflib::ECON& econ, std::vector<int> channels,
       }
     }
   }
+  return aligned;
 }
 
 void align_econ_rocs(Target* tgt, int iecon, bool on_zcu) {
@@ -321,7 +322,7 @@ void align_econ_rocs(Target* tgt, int iecon, bool on_zcu) {
     pflib_log(error) << "Put iecon=" << iecon
                      << " into RUNMODE "
                         " before running ECON-ROC alignment";
-    return;
+    PFEXCEPTION_RAISE("PreInit", "Put ECON into RUNMODE before attempting alignment");
   }
 
   /**
@@ -394,10 +395,14 @@ void align_econ_rocs(Target* tgt, int iecon, bool on_zcu) {
   }
 
   // ----- WORD ALIGNMENT ----- //
-  align_word(tgt, econ, channels, on_zcu);
+  bool success = align_word(tgt, econ, channels, on_zcu);
 
   for (int i_roc : roc_ids) {
     tgt->roc(i_roc).setRegisters(resets[i_roc]);
+  }
+
+  if (not success) {
+    PFEXCEPTION_RAISE("WdAlign", "ECON/ROC word alignment failed");
   }
 }
 
