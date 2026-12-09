@@ -8,6 +8,7 @@
 #include "pflib/align_econ_lpgbt.h"
 #include "pflib/align_econ_rocs.h"
 #include "pflib/logging/Logging.h"
+#include "pflib/TRIG.h"
 
 static pflib::logging::fixture f;
 static auto the_log_{pflib::logging::get("pfalign-links")};
@@ -196,6 +197,36 @@ int main(int argc, char* argv[]) try {
 
       // align bits between ECON and lpGBT
       align_econ_lpgbt_bit(tgt.get(), iecon, false, is_hcal);
+
+      if (iecon > 0) {
+        auto trig = tgt->trig(0);
+        if (trig == nullptr) {
+          pflib_log(warn) << "unable to word-align ECON " << iecon
+                          << " with a TRIG interface available";
+          continue;
+        }
+        // word alignment between ECON-T and TRIG lpGBT
+        int delay;
+        uint16_t pattern;
+        uint8_t elinks_to_ignore;
+        bool bypass_pattern;
+        trig->get_alignment_setup(delay, pattern, elinks_to_ignore, bypass_pattern);
+        int new_delay = delay;
+        if (delay == 0) {
+          // capture delay of 0 will /not/ work and is the default
+          // of a newly-loaded firmware, update to a reasonable default
+          // 30 was from when the backplane was on the same table as the ZCU
+          // we also have used 42 after moving the backplane to the dark room
+          // and using much longer optical fibers
+          static const int DEFAULT_CAPTURE_DELAY = 42;
+          new_delay = DEFAULT_CAPTURE_DELAY;
+        }
+        if (pattern == 0) {
+          pattern = 0x526;
+        }
+        // we want to bypass pattern matching during alignment
+        trig->setup_alignment(new_delay, pattern, elinks_to_ignore, bypass_pattern);
+      }
 
       // word alignment between ECON and lpGBT requires
       // ability to capture words from the lpGBT, only
