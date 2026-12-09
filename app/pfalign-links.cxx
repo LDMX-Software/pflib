@@ -111,14 +111,12 @@ int main(int argc, char* argv[]) try {
       }
     }
 
-    /*
-    pflib_log(info) << "HARD reset on ECONs and soft reset on ROCs";
-    tgt->hardResetECONs();
-    tgt->softResetROC(-1);
-    */
+    static constexpr uint32_t LINK_RESET_PATTERN = 0x526;
+    static constexpr uint32_t IDLE_PATTERN = 0x1277cc;
 
     // now that we know which eRx should be enable for each ECON
     // let's configure the ECONs
+    bool fail = false;
     for (int iecon : tgt->econ_ids()) {
       pflib_log(info) << "ECON " << iecon
                       << " eRx enable: " << erx_enable[iecon];
@@ -133,11 +131,11 @@ int main(int argc, char* argv[]) try {
         parameters["ERX"][std::to_string(ierx) + "_ENABLE"] =
             erx_enable[iecon].test(ierx);
       }
-      parameters["FORMATTERBUFFER"]["GLOBAL_LINK_RESET_PATTERN"] = 0x526;
+      parameters["FORMATTERBUFFER"]["GLOBAL_LINK_RESET_PATTERN"] = LINK_RESET_PATTERN;
       uint64_t active_etx_bitmask = 0b1;
       if (iecon == 0) {
         // assuming that the ECON-D is index 0
-        parameters["FORMATTERBUFFER"]["GLOBAL_IDLE_PATTERN"] = 0x1277cc;
+        parameters["FORMATTERBUFFER"]["GLOBAL_IDLE_PATTERN"] = IDLE_PATTERN;
         parameters["ROCDAQCTRL"]["GLOBAL_ACTIVE_ERXS"] =
             erx_enable[iecon].to_ulong();
       } else if (is_hcal) {
@@ -163,6 +161,8 @@ int main(int argc, char* argv[]) try {
       // LOAD the necessary link configuration onto the chip
       econ.applyParameters(parameters);
 
+      usleep(100);
+
       // put the ECON into RUNMODE
       int edgesel = (is_hcal ? 0 : 1);
       int invertfcmd = (is_hcal ? 1 : 0);
@@ -180,15 +180,54 @@ int main(int argc, char* argv[]) try {
       int n_seconds{0};
       do {
         sleep(1);
-        auto pusm_state = econ.readParameter("CLOCKSANDRESETS", "GLOBAL_PUSM_STATE");
-        not_ready = (pusm_state != 8);
+        not_ready = (not econ.isRunMode());
         n_seconds++;
       } while (not_ready and n_seconds < 10);
 
       tgt->econ(iecon).print_status();
 
       if (not_ready) {
-        pflib_log(warn) << "Unable to get ECON " << iecon << " into RUNMODE, skipping";
+        pflib_log(fatal) << "Unable to get ECON " << iecon << " into RUNMODE";
+        fail = true;
+      }
+    }
+    if (fail) return 1;
+
+    // make sure the TRIG capture firmware is well configured
+    auto trig = tgt->trig(0);
+    if (trig == nullptr) {
+      pflib_log(warn) << "no TRIG interface available, word alignment between "
+                         "ECON-T and TRIG lpGBT is not possible with this program";
+    } else {
+      int delay;
+      uint16_t pattern;
+      uint8_t elinks_to_ignore;
+      bool bypass_pattern;
+      trig->get_alignment_setup(delay, pattern, elinks_to_ignore, bypass_pattern);
+      int new_delay = delay;
+      if (delay == 0) {
+        // capture delay of 0 will /not/ work and is the default
+        // of a newly-loaded firmware, update to a reasonable default
+        // 30 was from when the backplane was on the same table as the ZCU
+        // we also have used 42 after moving the backplane to the dark room
+        // and using much longer optical fibers
+        static const int DEFAULT_CAPTURE_DELAY = 42;
+        new_delay = DEFAULT_CAPTURE_DELAY;
+      }
+      if (pattern == 0) {
+        pattern = LINK_RESET_PATTERN;
+      }
+      // we want to bypass pattern matching during alignment
+      trig->setup_alignment(new_delay, pattern, elinks_to_ignore, bypass_pattern);
+      pflib_log(info) << "trig align delay: " << new_delay
+                      << " pattern: 0x" << std::hex << pattern << std::dec;
+    }
+
+    // now that the ECONs are in RUNMODE
+    // let's do alignment
+    for (int iecon : tgt->econ_ids()) {
+      if (not erx_enable[iecon].any()) {
+        pflib_log(info) << "ECON " << iecon << " has no active eRx, skipping";
         continue;
       }
 
@@ -198,42 +237,12 @@ int main(int argc, char* argv[]) try {
       // align bits between ECON and lpGBT
       align_econ_lpgbt_bit(tgt.get(), iecon, false, is_hcal);
 
-      if (iecon > 0) {
-        auto trig = tgt->trig(0);
-        if (trig == nullptr) {
-          pflib_log(warn) << "unable to word-align ECON " << iecon
-                          << " with a TRIG interface available";
-          continue;
-        }
-        // word alignment between ECON-T and TRIG lpGBT
-        int delay;
-        uint16_t pattern;
-        uint8_t elinks_to_ignore;
-        bool bypass_pattern;
-        trig->get_alignment_setup(delay, pattern, elinks_to_ignore, bypass_pattern);
-        int new_delay = delay;
-        if (delay == 0) {
-          // capture delay of 0 will /not/ work and is the default
-          // of a newly-loaded firmware, update to a reasonable default
-          // 30 was from when the backplane was on the same table as the ZCU
-          // we also have used 42 after moving the backplane to the dark room
-          // and using much longer optical fibers
-          static const int DEFAULT_CAPTURE_DELAY = 42;
-          new_delay = DEFAULT_CAPTURE_DELAY;
-        }
-        if (pattern == 0) {
-          pattern = 0x526;
-        }
-        // we want to bypass pattern matching during alignment
-        trig->setup_alignment(new_delay, pattern, elinks_to_ignore, bypass_pattern);
-      }
-
       // word alignment between ECON and lpGBT requires
       // ability to capture words from the lpGBT, only
       // possible for DATA path or TRIG path on ZCU
       if (iecon == 0 or on_zcu) {
         align_econ_lpgbt_word(tgt.get(), iecon, false,
-                              (iecon == 0) ? 0x1277cc : 0x526, is_hcal);
+                              (iecon == 0) ? IDLE_PATTERN : LINK_RESET_PATTERN, is_hcal);
       } else {
         pflib_log(warn) << "unable to word-align ECON " << iecon
                         << " with its TRIG lpGBT";
