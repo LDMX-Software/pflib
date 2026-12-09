@@ -110,15 +110,22 @@ int main(int argc, char* argv[]) try {
       }
     }
 
+    /*
     pflib_log(info) << "HARD reset on ECONs and soft reset on ROCs";
     tgt->hardResetECONs();
     tgt->softResetROC(-1);
+    */
 
     // now that we know which eRx should be enable for each ECON
     // let's configure the ECONs
     for (int iecon : tgt->econ_ids()) {
       pflib_log(info) << "ECON " << iecon
                       << " eRx enable: " << erx_enable[iecon];
+
+      if (not erx_enable[iecon].any()) {
+        pflib_log(info) << "ECON " << iecon << " has no active eRx, skipping";
+        continue;
+      }
 
       std::map<std::string, std::map<std::string, uint64_t>> parameters;
       for (int ierx{0}; ierx < 12; ierx++) {
@@ -165,10 +172,24 @@ int main(int argc, char* argv[]) try {
         tgt->roc(iroc).setRunMode(true);
       }
 
-      // sleep a bit
-      sleep(1);
+      // from experience, I've noticed that the ECON
+      // takes a bit longer to get ready than the ROCs
+      // so we watch the ECON and wait for it to be ready
+      bool not_ready = true;
+      int n_seconds{0};
+      do {
+        sleep(1);
+        auto pusm_state = econ.readParameter("CLOCKSANDRESETS", "GLOBAL_PUSM_STATE");
+        not_ready = (pusm_state != 8);
+        n_seconds++;
+      } while (not_ready and n_seconds < 10);
 
       tgt->econ(iecon).print_status();
+
+      if (not_ready) {
+        pflib_log(warn) << "Unable to get ECON " << iecon << " into RUNMODE, skipping";
+        continue;
+      }
 
       // align bits and words between ECON and ROCs
       align_econ_rocs(tgt.get(), iecon, on_zcu);
@@ -180,7 +201,7 @@ int main(int argc, char* argv[]) try {
       // ability to capture words from the lpGBT, only
       // possible for DATA path or TRIG path on ZCU
       if (iecon == 0 or on_zcu) {
-        align_econ_lpgbt_word(tgt.get(), 0, false,
+        align_econ_lpgbt_word(tgt.get(), iecon, false,
                               (iecon == 0) ? 0x1277cc : 0x526, is_hcal);
       } else {
         pflib_log(warn) << "unable to word-align ECON " << iecon
