@@ -1,0 +1,25 @@
+# ECal L1 ZS: c = pedestal + 6 (ROC0, 3) or + 5 (ROC1, 4) from a fresh pedestal run, masks, ZS on, 1000-event check
+# ./build/pftool -s scripts/esa26/zs-l1.pfl config/pftool/l1-roc0134-ecal-smm-esa-100v.yaml
+# run from the pflib directory with the bias on, before prep-l1.pfl
+TASKS
+SET_ZS_THRESHOLDS
+# source
+RUN
+# pedestal events
+1000
+# threshold above pedestal T, one value or roc:T,...
+0:6,1:5,3:6,4:5
+# lambda
+0
+# kappa
+0
+# mask file
+config/esa26/zs-masks-l1.yaml
+# ZS on
+Y
+# events in the kept-channel check
+1000
+# output yaml
+zs-l1.yaml
+EXIT
+EXIT

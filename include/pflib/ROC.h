@@ -1,6 +1,7 @@
 #ifndef PFLIB_ROC_H_INCLUDED
 #define PFLIB_ROC_H_INCLUDED
 
+#include <functional>
 #include <iostream>
 #include <map>
 #include <set>
@@ -143,6 +144,47 @@ class ROC {
    */
   void loadSettings(const std::string& filepath, bool is_csv);
 
+  /// page -> register -> {value on the chip, wanted value}
+  using RegisterDiff =
+      std::map<int, std::map<int, std::pair<uint8_t, uint8_t>>>;
+
+  /**
+   * Compare the chip with parameter settings applied in order
+   *
+   * The registers the settings touch are read, the settings are
+   * compiled onto a copy and the registers that would change are
+   * returned. Run state (RUNL/RUNR) and chip-driven status are skipped.
+   * A register is reported only if a second read of its page differs too.
+   *
+   * @param[in] layers settings in the order they were applied, e.g.
+   * base, per-ROC calibration, masks, overrides
+   * @param[in] from_reset the layers were applied after a hard reset, so
+   * every other configuration parameter must be at its default
+   * @return registers that differ from the settings
+   */
+  RegisterDiff compareParameters(
+      const std::vector<std::map<std::string, std::map<std::string, uint64_t>>>&
+          layers,
+      bool from_reset = false);
+
+  /**
+   * Compare the chip with a register image written by dumpSettings
+   *
+   * Only the bits of configuration parameters are compared, skipping
+   * status, counters, run state and the write-only HALFWISE pages.
+   * A register is reported only if a second read of its page differs too.
+   *
+   * @param[in] filepath IHEX image (ROC.DUMP_IMAGE)
+   * @return registers that differ from the image
+   */
+  RegisterDiff compareImage(const std::string& filepath);
+
+  /// write the wanted values of the registers that differ
+  void repair(const RegisterDiff& diff);
+
+  /// names of the parameters with any of bits in a register
+  std::vector<std::string> describe(int page, int reg, uint8_t bits);
+
   /**
    * start a set of test parameters
    *
@@ -192,6 +234,31 @@ class ROC {
   void setPointer(uint16_t addr);
   /// bits of a register that read back what was written
   uint8_t readbackMask(int page, int reg) const;
+  /// forget R1 if n R3 transfers from addr carried it to the next value
+  void autoIncremented(uint16_t addr, int n);
+  /**
+   * write consecutive registers with R3 in chunks, reading each back
+   *
+   * @param[in] page page number
+   * @param[in] start first register
+   * @param[in] vals register values from start on
+   */
+  void writeRun(int page, int start, const std::vector<uint8_t>& vals);
+  /// R1 value of the last pointer set, -1 if unknown
+  int r1_{-1};
+  /**
+   * Re-read the pages that differ and keep what differs in both reads
+   *
+   * @param[in] selected registers read for the comparison
+   * @param[in] chip first read of the selected registers
+   * @param[in] want_of wanted register values for a given chip read
+   * @return registers that differ in both reads, with the second value
+   */
+  RegisterDiff confirmDiff(
+      const std::map<int, std::map<int, uint8_t>>& selected,
+      std::map<int, std::map<int, uint8_t>> chip,
+      const std::function<std::map<int, std::map<int, uint8_t>>(
+          const std::map<int, std::map<int, uint8_t>>&)>& want_of);
   std::shared_ptr<I2C> i2c_;
   uint8_t roc_base_;
   /// I2C bus speed in kHz

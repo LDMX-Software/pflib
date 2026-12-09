@@ -475,6 +475,74 @@ void ECON::dumpSettings(const std::string& filename, bool should_decompile) {
   f.flush();
 }
 
+/// compiler that also knows the ZS pages of the ECON-D
+static Compiler full_compiler(const std::string& type) {
+  return Compiler::get(type == "econd" ? "econd::with_zs" : type);
+}
+
+/// lpGBT I2C moves at most 16 bytes, keep 2 spare like the ZS writes
+static constexpr int MAX_CHUNK = 14;
+
+ECON::RegisterDiff ECON::compareParameters(
+    const std::vector<std::string>& files) {
+  auto compiler = full_compiler(type_);
+  std::vector<std::map<std::string, std::map<std::string, uint64_t>>> layers;
+  std::map<int, uint8_t> touched;
+  for (const auto& f : files) {
+    layers.emplace_back();
+    compiler.extract(std::vector<std::string>{f}, layers.back());
+    auto regs = compiler.compile(layers.back());
+    for (const auto& [addr, val] : regs[0]) touched[addr] = 0;
+  }
+
+  // read contiguous runs of touched addresses
+  std::map<int, std::map<int, uint8_t>> chip;
+  auto it = touched.begin();
+  while (it != touched.end()) {
+    int start = it->first, n{0};
+    while (it != touched.end() and it->first == start + n and n < MAX_CHUNK) {
+      ++it;
+      ++n;
+    }
+    auto vals = getValues(start, n);
+    for (int i{0}; i < n; i++) chip[0][start + i] = vals.at(i);
+  }
+
+  auto want = chip;
+  for (const auto& layer : layers) {
+    for (const auto& [page, params] : layer) {
+      for (const auto& [param, val] : params) {
+        compiler.compile(upper_cp(page), upper_cp(param), val, want);
+      }
+    }
+  }
+
+  // only read-write bits are configuration
+  auto masks = compiler.readback_masks()[0];
+  auto mask_of = [&](int addr) {
+    auto m = masks.find(addr);
+    return (m == masks.end()) ? uint8_t(0xff) : m->second;
+  };
+  RegisterDiff diff;
+  for (const auto& [addr, val] : want[0]) {
+    uint8_t m = mask_of(addr);
+    if (((chip[0].at(addr) ^ val) & m) == 0) continue;
+    // read again, a garbled read is not a garbled register
+    uint8_t got = getValues(addr, 1).at(0);
+    // keep the other bits as read, a repair must not fire strobes
+    if ((got ^ val) & m) diff[addr] = {got, uint8_t((got & ~m) | (val & m))};
+  }
+  return diff;
+}
+
+void ECON::repair(const RegisterDiff& diff) {
+  for (const auto& [addr, vals] : diff) setValues(addr, {vals.second});
+}
+
+std::vector<std::string> ECON::describe(int addr, uint8_t bits) {
+  return full_compiler(type_).describe(0, addr, bits);
+}
+
 int ECON::nLinks() {
   /**
    * We avoid using the compiler in order to inspect the ERX.NN.ENABLE

@@ -1,0 +1,5 @@
+# ECal L2 ZS masks: hot or stuck channels
+ZS:
+  6_ZS_MASK_I_11: 1  # ROC1 ch47
+  6_ZS_MASK_I_35: 1  # ROC1 ch70
+  3_ZS_MASK_I_0: 1  # ROC5 ch0
