@@ -322,7 +322,8 @@ void align_econ_rocs(Target* tgt, int iecon, bool on_zcu) {
     pflib_log(error) << "Put iecon=" << iecon
                      << " into RUNMODE "
                         " before running ECON-ROC alignment";
-    PFEXCEPTION_RAISE("PreInit", "Put ECON into RUNMODE before attempting alignment");
+    PFEXCEPTION_RAISE("PreInit",
+                      "Put ECON into RUNMODE before attempting alignment");
   }
 
   /**

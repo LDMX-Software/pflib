@@ -4,11 +4,11 @@
 #include "pflib/ECON.h"
 #include "pflib/Parameters.h"
 #include "pflib/ROC.h"
+#include "pflib/TRIG.h"
 #include "pflib/Target.h"
 #include "pflib/align_econ_lpgbt.h"
 #include "pflib/align_econ_rocs.h"
 #include "pflib/logging/Logging.h"
-#include "pflib/TRIG.h"
 
 static pflib::logging::fixture f;
 static auto the_log_{pflib::logging::get("pfalign-links")};
@@ -131,7 +131,8 @@ int main(int argc, char* argv[]) try {
         parameters["ERX"][std::to_string(ierx) + "_ENABLE"] =
             erx_enable[iecon].test(ierx);
       }
-      parameters["FORMATTERBUFFER"]["GLOBAL_LINK_RESET_PATTERN"] = LINK_RESET_PATTERN;
+      parameters["FORMATTERBUFFER"]["GLOBAL_LINK_RESET_PATTERN"] =
+          LINK_RESET_PATTERN;
       uint64_t active_etx_bitmask = 0b1;
       if (iecon == 0) {
         // assuming that the ECON-D is index 0
@@ -196,14 +197,16 @@ int main(int argc, char* argv[]) try {
     // make sure the TRIG capture firmware is well configured
     auto trig = tgt->trig(0);
     if (trig == nullptr) {
-      pflib_log(warn) << "no TRIG interface available, word alignment between "
-                         "ECON-T and TRIG lpGBT is not possible with this program";
+      pflib_log(warn)
+          << "no TRIG interface available, word alignment between "
+             "ECON-T and TRIG lpGBT is not possible with this program";
     } else {
       int delay;
       uint16_t pattern;
       uint8_t elinks_to_ignore;
       bool bypass_pattern;
-      trig->get_alignment_setup(delay, pattern, elinks_to_ignore, bypass_pattern);
+      trig->get_alignment_setup(delay, pattern, elinks_to_ignore,
+                                bypass_pattern);
       int new_delay = delay;
       if (delay == 0) {
         // capture delay of 0 will /not/ work and is the default
@@ -218,9 +221,10 @@ int main(int argc, char* argv[]) try {
         pattern = LINK_RESET_PATTERN;
       }
       // we want to bypass pattern matching during alignment
-      trig->setup_alignment(new_delay, pattern, elinks_to_ignore, bypass_pattern);
-      pflib_log(info) << "trig align delay: " << new_delay
-                      << " pattern: 0x" << std::hex << pattern << std::dec;
+      trig->setup_alignment(new_delay, pattern, elinks_to_ignore,
+                            bypass_pattern);
+      pflib_log(info) << "trig align delay: " << new_delay << " pattern: 0x"
+                      << std::hex << pattern << std::dec;
     }
 
     // now that the ECONs are in RUNMODE
@@ -242,7 +246,8 @@ int main(int argc, char* argv[]) try {
       // possible for DATA path or TRIG path on ZCU
       if (iecon == 0 or on_zcu) {
         align_econ_lpgbt_word(tgt.get(), iecon, false,
-                              (iecon == 0) ? IDLE_PATTERN : LINK_RESET_PATTERN, is_hcal);
+                              (iecon == 0) ? IDLE_PATTERN : LINK_RESET_PATTERN,
+                              is_hcal);
       } else {
         pflib_log(warn) << "unable to word-align ECON " << iecon
                         << " with its TRIG lpGBT";
