@@ -1,41 +1,25 @@
-# HCal ZS from zs-hcal.yaml (hcal_zs_yaml.py), then a 1000-event check (zs-hcal-check.csv)
+# HCal ZS: c = pedestal + 10 from a fresh pedestal run, masks, ZS on, 1000-event check
+# ./build/pftool -s scripts/esa26/zs-hcal.pfl config/pftool/hcal-backplane-esa.yaml
+# run from the pflib directory with the bias on, before prep-hcal.pfl
 TASKS
 SET_ZS_THRESHOLDS
-YAML
-zs-hcal.yaml
-EXIT
-DAQ
-# clear events left over from earlier runs
-RESET
-SETUP
-FORMAT
-CONFIG
-# contributor id
-
-# ECON ID
-
-# samples per ROR
-
-# sample of interest
-
-DISABLE
-ENABLE
-# external/central L1A?
-N
-# readout to AXIS?
-N
-EXIT
-PEDESTAL
-# how many events?
+# source
+RUN
+# pedestal events
 1000
-# readout rate (Hz)
-
-# filename
-zs-hcal-check
-# decode into CSV?
+# threshold above pedestal T, one value or roc:T,...
+10
+# lambda
+0
+# kappa
+0
+# mask file
+config/esa26/zs-masks-hcal.yaml
+# ZS on
 Y
-STATUS
-SETUP
-DISABLE
+# events in the kept-channel check
+1000
+# output yaml
+zs-hcal.yaml
 EXIT
 EXIT

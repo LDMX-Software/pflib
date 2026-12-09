@@ -1,53 +1,25 @@
-# ECal L3 ZS: c = calibration pedestal + 5, lambda = kappa = 0, then a 1000-event check (zs-l3-check.csv)
+# ECal L3 ZS: c = pedestal + 4 from a fresh pedestal run, masks, ZS on, 1000-event check
+# ./build/pftool -s scripts/esa26/zs-l3.pfl config/pftool/l3-roc023-ecal-smm-esa-100v.yaml
+# run from the pflib directory with the bias on, before prep-l3.pfl
 TASKS
 SET_ZS_THRESHOLDS
 # source
-CALIB
-# calibration file (empty = the target's)
-
-# threshold above pedestal T
-5
+RUN
+# pedestal events
+1000
+# threshold above pedestal T, one value or roc:T,...
+4
 # lambda
 0
 # kappa
 0
+# mask file
+config/esa26/zs-masks-l3.yaml
 # ZS on
 Y
+# events in the kept-channel check
+1000
 # output yaml
 zs-l3.yaml
-EXIT
-DAQ
-# clear events left over from earlier runs
-RESET
-SETUP
-FORMAT
-CONFIG
-# contributor id
-
-# ECON ID
-
-# samples per ROR
-
-# sample of interest
-
-DISABLE
-ENABLE
-# external/central L1A?
-N
-# readout to AXIS?
-N
-EXIT
-PEDESTAL
-# how many events?
-1000
-# readout rate (Hz)
-
-# filename
-zs-l3-check
-# decode into CSV?
-Y
-STATUS
-SETUP
-DISABLE
 EXIT
 EXIT
