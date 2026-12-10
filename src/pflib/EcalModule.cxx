@@ -127,6 +127,27 @@ int EcalModule::getSclDelay() {
          (gpio.getGPO(string_format("M%d_SCL_DELAY1", imodule_)) ? 2 : 0);
 }
 
+/**
+ * The ROC indices are 
+ * ```
+ * (Sector-1)+(3 if Side == R else 0)
+ * ```
+ *
+ * Sector | Side | Elink | ROC | Half | DIN
+ * -------|------|-------|-----|------|----
+ *  3     | L    | 0     | 2   | 0    | 0
+ *  3     | L    | 1     | 2   | 1    | 1
+ *  3     | R    | 1     | 5   | 1    | 2
+ *  3     | R    | 0     | 5   | 0    | 3
+ *  2     | R    | 1     | 4   | 1    | 4
+ *  2     | L    | 0     | 1   | 0    | 5
+ *  2     | L    | 1     | 1   | 1    | 6
+ *  2     | R    | 0     | 4   | 0    | 7
+ *  1     | R    | 1     | 3   | 1    | 8
+ *  1     | L    | 0     | 0   | 0    | 9
+ *  1     | L    | 1     | 0   | 1    | 10
+ *  1     | R    | 0     | 3   | 0    | 11
+ */
 const std::vector<std::pair<int, int>> EcalModule::ROC_ERX_MAPPING_DAQ = {
     {9, 10}, {5, 6}, {0, 1}, {11, 8}, {7, 4}, {3, 2}};
 
@@ -137,28 +158,27 @@ const std::vector<std::pair<int, int>> EcalModule::ROC_ERX_MAPPING_DAQ = {
  * but we only need one of the two, we re-index and have the
  * TRIG eLinks indexed by HGCROC half like is done with the DAQ eLinks.
  *
- *
  * This reference table was manually copied from the hardware schematic.
  *
  * Sector | Side | Elink | ROC | TRIG | DIN
  * -------|------|-------|-----|------|----
- *  2     | L    | 2     | 2   | 2    | 0
- *  2     | R    | 0     | 3   | 0    | 1
- *  2     | L    | 0     | 2   | 0    | 2
- *  2     | R    | 2     | 3   | 2    | 3
+ *  2     | L    | 2     | 1   | 2    | 0
+ *  2     | R    | 0     | 4   | 0    | 1
+ *  2     | L    | 0     | 1   | 0    | 2
+ *  2     | R    | 2     | 4   | 2    | 3
  *  1     | L    | 2     | 0   | 2    | 4
- *  1     | R    | 0     | 1   | 0    | 5
+ *  1     | R    | 0     | 3   | 0    | 5
  *  1     | L    | 0     | 0   | 0    | 6
- *  1     | R    | 2     | 1   | 2    | 7
+ *  1     | R    | 2     | 3   | 2    | 7
  *  3     | R    | 0     | 5   | 0    | 8
- *  3     | L    | 2     | 4   | 2    | 9
+ *  3     | L    | 2     | 2   | 2    | 9
  *  3     | R    | 2     | 5   | 2    | 10
- *  3     | L    | 0     | 4   | 0    | 11
+ *  3     | L    | 0     | 2   | 0    | 11
  */
 const std::vector<std::pair<int, std::vector<int>>>
     EcalModule::ROC_ERX_MAPPING_TRG = {
-        {1, {6, 4}}, {1, {5, 7}},  {1, {2, 0}},
-        {1, {1, 3}}, {1, {11, 9}}, {1, {8, 10}},
+        {1, {6, 4}}, {1, {2, 0}},  {1, {11, 9}},
+        {1, {5, 7}}, {1, {1, 3}},  {1, {8, 10}},
 };
 
 const std::vector<std::pair<int, int>>&
