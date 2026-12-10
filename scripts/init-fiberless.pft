@@ -1,0 +1,27 @@
+# put ROC into a power-on reset state
+roc
+  hardreset
+  softreset
+  exit
+expert
+  elinks
+    auto
+      y # will reset roc again
+    exit
+  exit
+roc
+  runmode
+    y
+  exit
+daq
+  setup
+    standard
+    config
+      20
+      42
+      1
+      0
+    format
+      2 # ECOND_SW_HEADERS
+    exit
+  exit
