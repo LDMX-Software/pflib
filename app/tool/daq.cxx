@@ -3,6 +3,7 @@
  * DAQ menu (and submenus) command definitions
  */
 #include "daq_run.h"
+#include "daq_debug_ebo.h"
 #include "pflib/TRIG.h"
 #include "pflib/packing/Hex.h"
 #include "pflib/utility/string_format.h"
@@ -718,6 +719,7 @@ auto menu_daq_debug =
                    }
                  }
                })
+        ->line("CHECK_EBO", "check event/bx/orbit counters in pedestal headers", daq_debug_ebo)
         ->line("ADV", "advance the readout pointers",
                [](Target* tgt) { tgt->daq().advanceLinkReadPtr(); })
         ->line("CLEAR",
