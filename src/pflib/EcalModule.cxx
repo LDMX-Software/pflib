@@ -128,7 +128,7 @@ int EcalModule::getSclDelay() {
 }
 
 /**
- * The ROC indices are 
+ * The ROC indices are
  * ```
  * (Sector-1)+(3 if Side == R else 0)
  * ```
@@ -177,8 +177,8 @@ const std::vector<std::pair<int, int>> EcalModule::ROC_ERX_MAPPING_DAQ = {
  */
 const std::vector<std::pair<int, std::vector<int>>>
     EcalModule::ROC_ERX_MAPPING_TRG = {
-        {1, {6, 4}}, {1, {2, 0}},  {1, {11, 9}},
-        {1, {5, 7}}, {1, {1, 3}},  {1, {8, 10}},
+        {1, {6, 4}}, {1, {2, 0}}, {1, {11, 9}},
+        {1, {5, 7}}, {1, {1, 3}}, {1, {8, 10}},
 };
 
 const std::vector<std::pair<int, int>>&
