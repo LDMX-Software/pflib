@@ -1,0 +1,12 @@
+daq
+  setup
+    l1aparams
+      0
+      12
+      40
+    l1aparams
+      1
+      12
+      40
+    exit
+  exit
