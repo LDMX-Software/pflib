@@ -128,13 +128,6 @@ static void daq_setup(const std::string& cmd, Target* pft) {
     if (pft->trig()) pft->trig()->set_l1a_per_ror(samples);
     pft->fc().setL1AperROR(samples);
   }
-  /*
-  if (cmd=="ZS") {
-    int jlink=pftool::readline_int("Which link (-1 for all)? ",-1);
-    bool fullSuppress=pftool::readline_bool("Suppress all channels? ",false);
-    pft->enableZeroSuppression(jlink,fullSuppress);
-  }
-  */
   if (cmd == "L1APARAMS") {
     int ilink = pftool::readline_int("Which link? ", -1);
     if (ilink >= 0) {
@@ -145,38 +138,6 @@ static void daq_setup(const std::string& cmd, Target* pft) {
       daq.setupLink(ilink, delay, capture);
     }
   }
-  if (cmd == "DMA") {
-#ifdef PFTOOL_ROGUE
-    auto rwbi = dynamic_cast<pflib::rogue::RogueWishboneInterface*>(pft->wb);
-    if (rwbi) {
-      bool enabled;
-      uint8_t samples_per_event, fpgaid_i;
-      rwbi->daq_get_dma_setup(fpgaid_i, samples_per_event, enabled);
-      enabled = pftool::readline_bool("Enable DMA? ", enabled);
-      rwbi->daq_dma_enable(enabled);
-    } else {
-      std::cout << "\nNot connected to chip with RogueWishboneInterface, "
-                   "cannot activate DMA.\n"
-                << std::endl;
-    }
-#endif
-  }
-  /*
-  if (cmd=="FPGA") {
-    int fpgaid=pftool::readline_int("FPGA id: ",daq.getFPGAid());
-    daq.setIds(fpgaid);
-#ifdef PFTOOL_ROGUE
-    auto rwbi=dynamic_cast<pflib::rogue::RogueWishboneInterface*>(pft->wb);
-    if (rwbi) {
-      bool enabled;
-      uint8_t samples_per_event, fpgaid_i;
-      rwbi->daq_get_dma_setup(fpgaid_i,samples_per_event, enabled);
-      fpgaid_i=(uint8_t(fpgaid));
-      rwbi->daq_dma_setup(fpgaid_i,samples_per_event);
-    }
-#endif
-  }
-  */
 }
 
 /**
