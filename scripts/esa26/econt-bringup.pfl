@@ -1,5 +1,5 @@
 # HCal trigger front end after align-hcal; ends at the top menu
-# ./build/pftool -s scripts/esa26/econt-bringup.pfl -s scripts/esa26/off-unmapped.pfl config/pftool/hcal-backplane-esa.yaml < /dev/null
+# ./build/pftool -s scripts/esa26/econt-bringup.pfl config/pftool/hcal-backplane-esa.yaml < /dev/null
 ECON
 IECON
 1
