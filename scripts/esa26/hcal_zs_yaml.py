@@ -1,6 +1,6 @@
 """HCal ECON-D ZS thresholds for TASKS SET_ZS_THRESHOLDS (YAML source) from a pass-through pedestal CSV:
-c = round(mean) + T per channel, calib slot 18 = 255, lambda = kappa = 0; the inputs not on bars
-(config/esa26/off-unmapped.yaml, ROC0/2) masked (they read above 255 with HV on).
+c = round(mean) + T per channel, calib slot 18 = 255, lambda = kappa = 0; with ZS_MASK_PLANES12=1 the planes 1/2
+inputs (config/esa26/off-unmapped.yaml, ROC0/2) masked (they read above 255 with HV on before the light leak was covered).
   python3 hcal_zs_yaml.py ped.csv T out.yaml
 """
 import csv
@@ -17,7 +17,7 @@ for r in csv.DictReader(open(f)):
         by[(int(r['i_roc']), int(r['channel']))].append(int(r['adc']))
 here = os.path.dirname(os.path.abspath(__file__))
 unmapped = open(os.path.join(here, '../../config/esa26/off-unmapped.yaml')).read()
-off = {(roc, int(ch)) for roc in (0, 2) for ch in re.findall(r'^CH_(\d+):', unmapped, re.M)}
+off = {(roc, int(ch)) for roc in (0, 2) for ch in re.findall(r'^CH_(\d+):', unmapped, re.M)} if os.environ.get('ZS_MASK_PLANES12') == '1' else set()  # planes 1/2 back on 11-Dec
 # HCal DAQ eRx per ROC half
 erx = {0: (3, 2), 1: (6, 7), 2: (4, 5), 3: (1, 0)}  # pflib HcalBackplane::ROC_ERX_MAPPING_DAQ; ROC1 added 18-Nov
 L = ['ROCDAQCTRL:', '  GLOBAL_PASS_THRU_MODE: 0', 'ZS:']

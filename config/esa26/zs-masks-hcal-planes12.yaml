@@ -1,4 +1,5 @@
-# HCal ZS masks: inputs not on bars (off-unmapped.yaml) on ROC0 (eRx 3, 2) and ROC2 (eRx 4, 5)
+# HCal ZS masks for planes 1/2 (top short pair, ROC0/2 ch 0-12, 36-48 = off-unmapped.yaml) on ROC0 (eRx 3, 2) and ROC2 (eRx 4, 5).
+# Not used since 11-Dec: these inputs are bars and read like the others after the light leak was covered.
 ZS:
   3_ZS_MASK_I_0: 1
   3_ZS_MASK_I_1: 1
