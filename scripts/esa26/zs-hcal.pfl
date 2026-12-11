@@ -1,4 +1,4 @@
-# HCal ZS: c = pedestal + 10 from a fresh pedestal run, no masks (planes 1/2 on since 11-Dec), ZS on, 1000-event check
+# HCal ZS: c = pedestal + 10 from a fresh pedestal run, no masks, ZS on, 1000-event check
 # ./build/pftool -s scripts/esa26/zs-hcal.pfl config/pftool/hcal-backplane-esa.yaml
 # run from the pflib directory with the bias on, before prep-hcal.pfl
 TASKS
@@ -13,7 +13,7 @@ RUN
 0
 # kappa
 0
-# mask file (blank: none; config/esa26/zs-masks-hcal-planes12.yaml masks planes 1/2)
+# mask file (blank: none)
 
 # ZS on
 Y
