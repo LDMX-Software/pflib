@@ -62,6 +62,9 @@ class ECON {
 
   void dumpSettings(const std::string& filename, bool should_decompile);
 
+  /// print a status message to screen
+  void print_status();
+
   /// register address -> {value on the chip, wanted value}
   using RegisterDiff = std::map<int, std::pair<uint8_t, uint8_t>>;
 
