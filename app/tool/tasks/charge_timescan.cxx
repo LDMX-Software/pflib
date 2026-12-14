@@ -81,17 +81,19 @@ void charge_timescan(Target* tgt) {
         header["highrange"] = highrange;
         header["ledflash"] = isLED;
         f << std::boolalpha << "# " << header << '\n'
-          << "time," << pflib::packing::Sample::to_csv_header << '\n';
+          << "time,event,bx,orbit,phase_strobe," << pflib::packing::Sample::to_csv_header << '\n';
       },
       [&](std::ofstream& f,
           const pflib::packing::MultiSampleECONDEventPacket& ep) {
-        f << time << ',';
+        f << time << ',' << ep.samples[ep.i_soi].links[0].event
+          << ',' << ep.samples[ep.i_soi].links[0].bx
+          << ',' << ep.samples[ep.i_soi].links[0].orbit
+          << ',' << phase_strobe
+          << ',';
         ep.samples[ep.i_soi].channel(i_erx, i_ch).to_csv(f);
         f << '\n';
       },
       n_links};
-
-  tgt->setup_run(1, Target::DaqFormat::ECOND_SW_HEADERS, 1);
 
   bool enable_l1a_follow;
   if (isLED) {
@@ -116,11 +118,14 @@ void charge_timescan(Target* tgt) {
       usleep(10);  // make sure parameters are applied
       time = (charge_to_l1a - central_charge_to_l1a + offset) * clock_cycle -
              phase_strobe * clock_cycle / n_phase_strobe;
+      tgt->setup_run(1, Target::DaqFormat::ECOND_SW_HEADERS, 1);
+      int global_event_index = 0;
       if (isLED) {
         daq_run(tgt, "LED", writer, nevents, pftool::state.daq_rate);
       } else {
         daq_run(tgt, "CHARGE", writer, nevents, pftool::state.daq_rate);
       }
+      global_event_index += nevents;
     }
   }
   // reset charge_to_l1a to central value
