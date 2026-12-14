@@ -1,0 +1,12 @@
+# after prep-hcal.pfl (prep.sh with prep/VERIFY)
+# config check (pflib #510 + econ-verify-all): compare chips with the files applied, warn only
+# 08-Dec: ROC VERIFY taken out (extra I2C reads on the HCal bus, no push-pull SCL), see verify-hcal-roc.pfl
+ECON
+VERIFY_ALL
+# one line per ECON id, files in the order applied (empty = skip)
+config/econ/econd_hcal_esa.yaml
+config/econ/econt_hcal_stc.yaml
+config/econ/econt_hcal_stc.yaml
+# rewrite registers that differ?
+N
+EXIT

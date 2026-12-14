@@ -1,0 +1,340 @@
+# calibration set, load with ROC APPLY_CALIB (written by ana/calib/make_calib.py)
+meta:
+  date: '2026-12-08'
+  pflib: 4db2073-dirty
+  note: L1 (ilink 1), ROC0,1,3,4, 100 V; ROC0/3 re-leveled to 200 ADC 08-Dec (had drifted to 220-293), ROC1/4 as 07-Nov; no
+    TOA/TOT tuning
+  sources:
+  - /u1/tamasvami/l1-20261106/level/global_pedestal_level-roc-1-settings_20261107_121133.yaml
+  - /u1/tamasvami/l1-20261106/level/global_pedestal_level-roc-4-settings_20261107_121133.yaml
+  - /u1/tamasvami/l1-20261106/level/local_pedestal_level-roc-1-settings_20261107_121153.yaml
+  - /u1/tamasvami/l1-20261106/level/local_pedestal_level-roc-4-settings_20261107_121156.yaml
+  - /u1/ldmx/esa26-runs/logs-20261208/level-l1/global_pedestal_level-roc-0-settings_20261208_080042.yaml
+  - /u1/ldmx/esa26-runs/logs-20261208/level-l1/global_pedestal_level-roc-3-settings_20261208_080042.yaml
+  - /u1/ldmx/esa26-runs/logs-20261208/level-l1/local_pedestal_level-roc-0-settings_20261208_080059.yaml
+  - /u1/ldmx/esa26-runs/logs-20261208/level-l1/local_pedestal_level-roc-3-settings_20261208_080100.yaml
+  pedestal: /u1/ldmx/esa26-runs/logs-20261208/level-l1/ped-after.csv
+base: config/hgcroc/ecal-hdfull-cms-mmts.yaml
+fc:
+  calib_delay: 17
+roc0:
+  REFERENCEVOLTAGE_0: {INV_VREF: 354, NOINV_VREF: 250}
+  REFERENCEVOLTAGE_1: {INV_VREF: 352, NOINV_VREF: 230}
+  CH_0: {TRIM_INV: 27}
+  CH_1: {TRIM_INV: 16}
+  CH_2: {TRIM_INV: 24}
+  CH_3: {TRIM_INV: 20}
+  CH_4: {TRIM_INV: 40}
+  CH_5: {TRIM_INV: 32}
+  CH_6: {TRIM_INV: 27}
+  CH_7: {TRIM_INV: 48}
+  CH_8: {TRIM_INV: 36}
+  CH_9: {TRIM_INV: 27}
+  CH_10: {TRIM_INV: 44}
+  CH_11: {TRIM_INV: 22}
+  CH_12: {TRIM_INV: 27}
+  CH_13: {TRIM_INV: 32}
+  CH_14: {TRIM_INV: 48}
+  CH_15: {TRIM_INV: 48}
+  CH_16: {TRIM_INV: 45}
+  CH_17: {TRIM_INV: 26}
+  CH_18: {TRIM_INV: 27}
+  CH_19: {TRIM_INV: 23}
+  CH_20: {TRIM_INV: 37}
+  CH_21: {TRIM_INV: 38}
+  CH_22: {TRIM_INV: 48}
+  CH_23: {TRIM_INV: 11}
+  CH_24: {TRIM_INV: 20}
+  CH_25: {TRIM_INV: 20}
+  CH_26: {TRIM_INV: 48}
+  CH_27: {TRIM_INV: 30}
+  CH_28: {TRIM_INV: 26}
+  CH_29: {TRIM_INV: 25}
+  CH_30: {TRIM_INV: 48}
+  CH_31: {TRIM_INV: 38}
+  CH_32: {TRIM_INV: 48}
+  CH_33: {TRIM_INV: 44}
+  CH_34: {TRIM_INV: 43}
+  CH_35: {TRIM_INV: 36}
+  CH_36: {TRIM_INV: 48}
+  CH_37: {TRIM_INV: 46}
+  CH_38: {TRIM_INV: 21}
+  CH_39: {TRIM_INV: 23}
+  CH_40: {TRIM_INV: 9}
+  CH_41: {TRIM_INV: 32}
+  CH_42: {TRIM_INV: 31}
+  CH_43: {TRIM_INV: 23}
+  CH_44: {TRIM_INV: 17}
+  CH_45: {TRIM_INV: 33}
+  CH_46: {TRIM_INV: 46}
+  CH_47: {TRIM_INV: 25}
+  CH_48: {TRIM_INV: 48}
+  CH_49: {TRIM_INV: 48}
+  CH_50: {TRIM_INV: 48}
+  CH_51: {TRIM_INV: 48}
+  CH_52: {TRIM_INV: 48}
+  CH_53: {TRIM_INV: 20}
+  CH_54: {TRIM_INV: 29}
+  CH_55: {TRIM_INV: 32}
+  CH_56: {TRIM_INV: 25}
+  CH_57: {TRIM_INV: 23}
+  CH_58: {TRIM_INV: 48}
+  CH_59: {TRIM_INV: 48}
+  CH_60: {TRIM_INV: 23}
+  CH_61: {TRIM_INV: 27}
+  CH_62: {TRIM_INV: 27}
+  CH_63: {TRIM_INV: 17}
+  CH_64: {TRIM_INV: 48}
+  CH_65: {TRIM_INV: 25}
+  CH_66: {TRIM_INV: 48}
+  CH_67: {TRIM_INV: 40}
+  CH_68: {TRIM_INV: 43}
+  CH_69: {TRIM_INV: 31}
+  CH_70: {TRIM_INV: 33}
+  CH_71: {TRIM_INV: 36}
+roc1:
+  REFERENCEVOLTAGE_0: {INV_VREF: 361, NOINV_VREF: 250}
+  REFERENCEVOLTAGE_1: {INV_VREF: 365, NOINV_VREF: 250}
+  CH_0: {TRIM_INV: 27}
+  CH_1: {TRIM_INV: 19}
+  CH_2: {TRIM_INV: 44}
+  CH_3: {TRIM_INV: 23}
+  CH_4: {TRIM_INV: 18}
+  CH_5: {TRIM_INV: 27}
+  CH_6: {TRIM_INV: 9}
+  CH_7: {TRIM_INV: 32}
+  CH_8: {TRIM_INV: 28}
+  CH_9: {TRIM_INV: 34}
+  CH_10: {TRIM_INV: 35}
+  CH_11: {TRIM_INV: 32}
+  CH_12: {TRIM_INV: 16}
+  CH_13: {TRIM_INV: 33}
+  CH_14: {TRIM_INV: 26}
+  CH_15: {TRIM_INV: 30}
+  CH_16: {TRIM_INV: 37}
+  CH_17: {TRIM_INV: 37}
+  CH_18: {TRIM_INV: 32}
+  CH_19: {TRIM_INV: 26}
+  CH_20: {TRIM_INV: 46}
+  CH_21: {TRIM_INV: 44}
+  CH_22: {TRIM_INV: 27}
+  CH_23: {TRIM_INV: 15}
+  CH_24: {TRIM_INV: 24}
+  CH_25: {TRIM_INV: 31}
+  CH_26: {TRIM_INV: 46}
+  CH_27: {TRIM_INV: 40}
+  CH_28: {TRIM_INV: 48}
+  CH_29: {TRIM_INV: 25}
+  CH_30: {TRIM_INV: 40}
+  CH_31: {TRIM_INV: 34}
+  CH_32: {TRIM_INV: 48}
+  CH_33: {TRIM_INV: 23}
+  CH_34: {TRIM_INV: 41}
+  CH_35: {TRIM_INV: 32}
+  CH_36: {TRIM_INV: 29}
+  CH_37: {TRIM_INV: 31}
+  CH_38: {TRIM_INV: 36}
+  CH_39: {TRIM_INV: 12}
+  CH_40: {TRIM_INV: 41}
+  CH_41: {TRIM_INV: 26}
+  CH_42: {TRIM_INV: 15}
+  CH_43: {TRIM_INV: 27}
+  CH_44: {TRIM_INV: 48}
+  CH_45: {TRIM_INV: 26}
+  CH_46: {TRIM_INV: 31}
+  CH_47: {TRIM_INV: 21}
+  CH_48: {TRIM_INV: 13}
+  CH_49: {TRIM_INV: 32}
+  CH_50: {TRIM_INV: 40}
+  CH_51: {TRIM_INV: 26}
+  CH_52: {TRIM_INV: 25}
+  CH_53: {TRIM_INV: 32}
+  CH_54: {TRIM_INV: 38}
+  CH_55: {TRIM_INV: 47}
+  CH_56: {TRIM_INV: 44}
+  CH_57: {TRIM_INV: 21}
+  CH_58: {TRIM_INV: 38}
+  CH_59: {TRIM_INV: 33}
+  CH_60: {TRIM_INV: 37}
+  CH_61: {TRIM_INV: 34}
+  CH_62: {TRIM_INV: 12}
+  CH_63: {TRIM_INV: 18}
+  CH_64: {TRIM_INV: 32}
+  CH_65: {TRIM_INV: 25}
+  CH_66: {TRIM_INV: 35}
+  CH_67: {TRIM_INV: 34}
+  CH_68: {TRIM_INV: 21}
+  CH_69: {TRIM_INV: 40}
+  CH_70: {TRIM_INV: 35}
+  CH_71: {TRIM_INV: 44}
+roc3:
+  REFERENCEVOLTAGE_0: {INV_VREF: 341, NOINV_VREF: 250}
+  REFERENCEVOLTAGE_1: {INV_VREF: 372, NOINV_VREF: 230}
+  CH_0: {TRIM_INV: 22}
+  CH_1: {TRIM_INV: 30}
+  CH_2: {TRIM_INV: 33}
+  CH_3: {TRIM_INV: 48}
+  CH_4: {TRIM_INV: 25}
+  CH_5: {TRIM_INV: 24}
+  CH_6: {TRIM_INV: 41}
+  CH_7: {TRIM_INV: 22}
+  CH_8: {TRIM_INV: 21}
+  CH_9: {TRIM_INV: 35}
+  CH_10: {TRIM_INV: 32}
+  CH_11: {TRIM_INV: 32}
+  CH_12: {TRIM_INV: 35}
+  CH_13: {TRIM_INV: 29}
+  CH_14: {TRIM_INV: 40}
+  CH_15: {TRIM_INV: 40}
+  CH_16: {TRIM_INV: 48}
+  CH_17: {TRIM_INV: 25}
+  CH_18: {TRIM_INV: 30}
+  CH_19: {TRIM_INV: 30}
+  CH_20: {TRIM_INV: 42}
+  CH_21: {TRIM_INV: 36}
+  CH_22: {TRIM_INV: 25}
+  CH_23: {TRIM_INV: 42}
+  CH_24: {TRIM_INV: 22}
+  CH_25: {TRIM_INV: 40}
+  CH_26: {TRIM_INV: 30}
+  CH_27: {TRIM_INV: 42}
+  CH_28: {TRIM_INV: 42}
+  CH_29: {TRIM_INV: 20}
+  CH_30: {TRIM_INV: 37}
+  CH_31: {TRIM_INV: 25}
+  CH_32: {TRIM_INV: 35}
+  CH_33: {TRIM_INV: 45}
+  CH_34: {TRIM_INV: 24}
+  CH_35: {TRIM_INV: 28}
+  CH_36: {TRIM_INV: 32}
+  CH_37: {TRIM_INV: 30}
+  CH_38: {TRIM_INV: 40}
+  CH_39: {TRIM_INV: 37}
+  CH_40: {TRIM_INV: 36}
+  CH_41: {TRIM_INV: 44}
+  CH_42: {TRIM_INV: 6}
+  CH_43: {TRIM_INV: 28}
+  CH_44: {TRIM_INV: 14}
+  CH_45: {TRIM_INV: 24}
+  CH_46: {TRIM_INV: 38}
+  CH_47: {TRIM_INV: 32}
+  CH_48: {TRIM_INV: 38}
+  CH_49: {TRIM_INV: 42}
+  CH_50: {TRIM_INV: 40}
+  CH_51: {TRIM_INV: 31}
+  CH_52: {TRIM_INV: 24}
+  CH_53: {TRIM_INV: 32}
+  CH_54: {TRIM_INV: 48}
+  CH_55: {TRIM_INV: 27}
+  CH_56: {TRIM_INV: 41}
+  CH_57: {TRIM_INV: 2}
+  CH_58: {TRIM_INV: 37}
+  CH_59: {TRIM_INV: 26}
+  CH_60: {TRIM_INV: 38}
+  CH_61: {TRIM_INV: 42}
+  CH_62: {TRIM_INV: 41}
+  CH_63: {TRIM_INV: 24}
+  CH_64: {TRIM_INV: 25}
+  CH_65: {TRIM_INV: 26}
+  CH_66: {TRIM_INV: 21}
+  CH_67: {TRIM_INV: 34}
+  CH_68: {TRIM_INV: 22}
+  CH_69: {TRIM_INV: 16}
+  CH_70: {TRIM_INV: 37}
+  CH_71: {TRIM_INV: 27}
+roc4:
+  REFERENCEVOLTAGE_0: {INV_VREF: 356, NOINV_VREF: 250}
+  REFERENCEVOLTAGE_1: {INV_VREF: 363, NOINV_VREF: 250}
+  CH_0: {TRIM_INV: 22}
+  CH_1: {TRIM_INV: 20}
+  CH_2: {TRIM_INV: 22}
+  CH_3: {TRIM_INV: 28}
+  CH_4: {TRIM_INV: 0}
+  CH_5: {TRIM_INV: 32}
+  CH_6: {TRIM_INV: 19}
+  CH_7: {TRIM_INV: 21}
+  CH_8: {TRIM_INV: 25}
+  CH_9: {TRIM_INV: 36}
+  CH_10: {TRIM_INV: 40}
+  CH_11: {TRIM_INV: 46}
+  CH_12: {TRIM_INV: 43}
+  CH_13: {TRIM_INV: 30}
+  CH_14: {TRIM_INV: 36}
+  CH_15: {TRIM_INV: 33}
+  CH_16: {TRIM_INV: 46}
+  CH_17: {TRIM_INV: 48}
+  CH_18: {TRIM_INV: 37}
+  CH_19: {TRIM_INV: 21}
+  CH_20: {TRIM_INV: 47}
+  CH_21: {TRIM_INV: 27}
+  CH_22: {TRIM_INV: 27}
+  CH_23: {TRIM_INV: 33}
+  CH_24: {TRIM_INV: 22}
+  CH_25: {TRIM_INV: 43}
+  CH_26: {TRIM_INV: 32}
+  CH_27: {TRIM_INV: 11}
+  CH_28: {TRIM_INV: 28}
+  CH_29: {TRIM_INV: 48}
+  CH_30: {TRIM_INV: 48}
+  CH_31: {TRIM_INV: 48}
+  CH_32: {TRIM_INV: 36}
+  CH_33: {TRIM_INV: 44}
+  CH_34: {TRIM_INV: 28}
+  CH_35: {TRIM_INV: 21}
+  CH_36: {TRIM_INV: 6}
+  CH_37: {TRIM_INV: 24}
+  CH_38: {TRIM_INV: 43}
+  CH_39: {TRIM_INV: 1}
+  CH_40: {TRIM_INV: 48}
+  CH_41: {TRIM_INV: 37}
+  CH_42: {TRIM_INV: 21}
+  CH_43: {TRIM_INV: 28}
+  CH_44: {TRIM_INV: 32}
+  CH_45: {TRIM_INV: 33}
+  CH_46: {TRIM_INV: 26}
+  CH_47: {TRIM_INV: 47}
+  CH_48: {TRIM_INV: 39}
+  CH_49: {TRIM_INV: 43}
+  CH_50: {TRIM_INV: 12}
+  CH_51: {TRIM_INV: 19}
+  CH_52: {TRIM_INV: 41}
+  CH_53: {TRIM_INV: 30}
+  CH_54: {TRIM_INV: 41}
+  CH_55: {TRIM_INV: 45}
+  CH_56: {TRIM_INV: 23}
+  CH_57: {TRIM_INV: 37}
+  CH_58: {TRIM_INV: 38}
+  CH_59: {TRIM_INV: 37}
+  CH_60: {TRIM_INV: 25}
+  CH_61: {TRIM_INV: 34}
+  CH_62: {TRIM_INV: 24}
+  CH_63: {TRIM_INV: 7}
+  CH_64: {TRIM_INV: 5}
+  CH_65: {TRIM_INV: 33}
+  CH_66: {TRIM_INV: 23}
+  CH_67: {TRIM_INV: 23}
+  CH_68: {TRIM_INV: 29}
+  CH_69: {TRIM_INV: 33}
+  CH_70: {TRIM_INV: 41}
+  CH_71: {TRIM_INV: 42}
+expected_pedestal:
+  roc0: [204.0, 205.0, 205.0, 205.0, 205.0, 205.0, 206.0, 189.0, 205.0, 205.0, 205.0, 203.0, 205.0, 205.0, 183.0, 205.0, 204.0,
+    204.0, 204.0, 205.0, 205.0, 205.0, 194.0, 203.0, 204.0, 205.0, 204.0, 206.0, 205.0, 205.0, 195.0, 203.0, 194.0, 204.0,
+    204.0, 205.0, 205.0, 209.0, 209.0, 209.0, 209.0, 209.0, 209.0, 207.0, 207.0, 210.0, 207.0, 210.0, 178.0, 205.0, 209.0,
+    208.0, 188.0, 207.0, 207.0, 210.0, 207.0, 209.0, 207.0, 196.0, 210.0, 207.0, 209.0, 208.0, 196.0, 208.0, 200.0, 208.0,
+    207.0, 209.0, 209.0, 208.0]
+  roc1: [201.0, 199.0, 199.5, 199.0, 199.0, 201.0, 199.0, 201.0, 198.0, 201.0, 201.0, 200.0, 201.0, 198.0, 200.0, 200.0, 202.0,
+    202.0, 199.0, 200.0, 200.0, 200.0, 201.0, 201.0, 199.0, 200.0, 201.0, 199.0, 198.0, 200.0, 200.0, 200.0, 200.0, 201.0,
+    200.0, 201.0, 202.0, 202.0, 202.0, 202.0, 202.0, 201.0, 202.0, 203.0, 199.0, 200.0, 202.0, 201.0, 202.0, 202.0, 202.0,
+    201.0, 202.0, 202.5, 202.0, 202.0, 201.0, 201.0, 202.0, 201.0, 203.0, 201.0, 202.0, 202.0, 202.0, 201.0, 202.0, 202.0,
+    202.0, 202.0, 202.0, 202.0]
+  roc3: [206.0, 207.0, 206.0, 200.0, 206.0, 207.0, 207.0, 206.0, 207.0, 206.0, 207.0, 207.0, 207.0, 207.0, 207.0, 207.0, 202.0,
+    206.0, 206.0, 206.0, 205.0, 206.0, 206.0, 206.0, 206.0, 206.0, 208.0, 206.0, 206.0, 205.0, 206.0, 206.0, 207.0, 206.0,
+    206.0, 206.0, 200.0, 199.0, 200.0, 201.0, 201.0, 201.0, 200.0, 200.0, 200.0, 202.0, 200.0, 201.0, 201.0, 201.0, 201.0,
+    200.0, 200.0, 201.0, 180.0, 200.0, 200.0, 201.0, 200.0, 200.0, 200.0, 200.0, 200.0, 201.0, 200.0, 200.0, 200.0, 201.0,
+    200.0, 200.0, 200.0, 201.0]
+  roc4: [205.0, 204.0, 204.0, 201.0, 203.0, 203.0, 203.0, 204.0, 203.0, 205.0, 205.0, 204.0, 204.0, 204.0, 203.0, 205.0, 203.0,
+    201.0, 203.0, 203.0, 205.0, 204.0, 203.0, 204.0, 204.0, 205.0, 204.0, 203.0, 205.0, 197.0, 204.0, 205.0, 204.0, 205.0,
+    206.0, 204.0, 199.0, 199.0, 201.0, 200.0, 197.0, 199.0, 200.0, 198.0, 202.0, 200.0, 200.0, 201.0, 201.0, 200.0, 199.0,
+    200.0, 201.0, 199.0, 201.0, 201.0, 200.0, 200.0, 199.0, 200.0, 200.0, 200.0, 200.0, 200.0, 200.0, 200.0, 201.0, 200.0,
+    200.0, 200.0, 200.0, 201.0]

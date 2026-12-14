@@ -1,4 +1,4 @@
-# HCal ZS: c = pedestal + 10 from a fresh pedestal run, masks, ZS on, 1000-event check
+# HCal ZS: c = pedestal + 10 from a fresh pedestal run, no masks, ZS on, 1000-event check
 # ./build/pftool -s scripts/esa26/zs-hcal.pfl config/pftool/hcal-backplane-esa.yaml
 # run from the pflib directory with the bias on, before prep-hcal.pfl
 TASKS
@@ -13,8 +13,8 @@ RUN
 0
 # kappa
 0
-# mask file
-config/esa26/zs-masks-hcal.yaml
+# mask file (blank: none)
+
 # ZS on
 Y
 # events in the kept-channel check

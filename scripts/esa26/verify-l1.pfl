@@ -1,0 +1,21 @@
+# after prep-l1.pfl (prep.sh with prep/VERIFY)
+# config check (pflib #510 + econ-verify-all): compare chips with the files applied, warn only
+ROC
+VERIFY
+# calibration file (empty = calib in the pftool yaml)
+
+# settings files applied after it
+config/esa26/l1off-63.yaml
+# hard reset before them? Y: compare every register (no reset is done)
+Y
+# rewrite registers that differ?
+N
+EXIT
+ECON
+VERIFY_ALL
+# one line per ECON id, files in the order applied (empty = skip)
+config/econ/econd_ecal_smm_init_l1_no_roc5.yaml
+
+# rewrite registers that differ?
+N
+EXIT

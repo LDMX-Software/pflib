@@ -1,7 +1,7 @@
-# run prep: L1OFFSET, run clear, 5 samples, central L1As
+# run prep: L1OFFSET 63, run clear, 3 samples (SOI 1, ESA26 runs from 01-Dec), central L1As
 ROC
 LOAD
-config/esa26/l1off-66.yaml
+config/esa26/l1off-63.yaml
 # chip defaults first?
 N
 # all ROCs?
@@ -21,9 +21,9 @@ CONFIG
 # ECON ID
 2
 # samples per ROR
-5
+3
 # sample of interest
-2
+1
 DISABLE
 ENABLE
 # external/central L1A?
