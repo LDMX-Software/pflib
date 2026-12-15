@@ -51,13 +51,21 @@ void daq_debug_ebo(Target* tgt) {
         pflib_log(info) << i_event << " repeat Event: "
                         << " last: " << last
                         << " next: " << next;
+      } else if (next.event != ((last.event+1)%64)) {
+        pflib_log(info) << i_event << " non-incremented event: "
+                        << " last: " << last
+                        << " next: " << next;
+      } else if (next.bx != last.bx) {
+        pflib_log(info) << i_event << " changed BX "
+                        << last.bx << " -> " << next.bx;
       }
       last = next;
       auto cnt = tgt->fc().getCmdCounters();
       n_l1a = cnt["L1A"];
       if (n_l1a != n_l1a_last+1) {
         pflib_log(info) << i_event << " abnormal L1A counter increment: "
-                        << n_l1a_last << " -> " << n_l1a;
+                        << n_l1a_last << " -> " << n_l1a
+                        << " EBO: " << next;
       }
       n_l1a_last = n_l1a;
       for (int i_sample{0}; i_sample < ep.samples.size(); i_sample++) {
