@@ -81,15 +81,14 @@ void charge_timescan(Target* tgt) {
         header["highrange"] = highrange;
         header["ledflash"] = isLED;
         f << std::boolalpha << "# " << header << '\n'
-          << "time,event,bx,orbit,phase_strobe," << pflib::packing::Sample::to_csv_header << '\n';
+          << "time,event,bx,orbit,phase_strobe,"
+          << pflib::packing::Sample::to_csv_header << '\n';
       },
       [&](std::ofstream& f,
           const pflib::packing::MultiSampleECONDEventPacket& ep) {
-        f << time << ',' << ep.samples[ep.i_soi].links[0].event
-          << ',' << ep.samples[ep.i_soi].links[0].bx
-          << ',' << ep.samples[ep.i_soi].links[0].orbit
-          << ',' << phase_strobe
-          << ',';
+        f << time << ',' << ep.samples[ep.i_soi].links[0].event << ','
+          << ep.samples[ep.i_soi].links[0].bx << ','
+          << ep.samples[ep.i_soi].links[0].orbit << ',' << phase_strobe << ',';
         ep.samples[ep.i_soi].channel(i_erx, i_ch).to_csv(f);
         f << '\n';
       },

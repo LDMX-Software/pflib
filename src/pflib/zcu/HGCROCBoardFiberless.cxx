@@ -8,17 +8,16 @@
 #include "pflib/GPIO.h"
 #include "pflib/HcalTarget.h"
 #include "pflib/I2C_Linux.h"
+#include "pflib/logging/Logging.h"
 #include "pflib/packing/DAQSampleHeader.h"
 #include "pflib/packing/ECONDFormatter.h"
+#include "pflib/packing/Hex.h"
 #include "pflib/utility/string_format.h"
 #include "pflib/zcu/UIO.h"
-#include "pflib/logging/Logging.h"
-
-#include "pflib/packing/Hex.h"
 using pflib::packing::hex;
 
 namespace pflib {
- 
+
 /**
  * decode status word from event buffer
  *
@@ -26,6 +25,7 @@ namespace pflib {
  */
 class EvtBufferStatus {
   uint32_t word_;
+
  public:
   EvtBufferStatus(uint32_t w) : word_{w} {}
   uint32_t occupancy() const { return word_ & 0xff; }
@@ -39,8 +39,8 @@ class EvtBufferStatus {
   bool b_full() const { return ((word_ >> 22) & 0x1) == 1; }
   bool b_empty() const { return ((word_ >> 23) & 0x1) == 1; }
   uint32_t b_occupancy() const { return ((word_ >> 24) & 0xf); }
-  friend 
-  std::ostream& operator<<(std::ostream& o, const EvtBufferStatus& self) {
+  friend std::ostream& operator<<(std::ostream& o,
+                                  const EvtBufferStatus& self) {
     o << self.occupancy();
     if (self.full()) o << " FULL";
     if (self.empty()) o << " EMPTY";
@@ -64,6 +64,7 @@ class EvtBufferStatus {
  */
 class FiberlessCapture : public Elinks, public DAQ {
   mutable logging::logger the_log_{logging::get("fiberless_capture")};
+
  public:
   FiberlessCapture();
   virtual int getBitslip(int ilink) final;
@@ -122,7 +123,8 @@ static const size_t ADDR_VERSION = 0x20;
 static const size_t ADDR_LINK_STATUS_BASE = 0x26;
 static const size_t ADDR_OFFSET_BUFSTATUS = 1;
 
-FiberlessCapture::FiberlessCapture() : Elinks(6), DAQ(6), uio_("ldmx_buffer", 16 * 4096) {
+FiberlessCapture::FiberlessCapture()
+    : Elinks(6), DAQ(6), uio_("ldmx_buffer", 16 * 4096) {
   fw_version_ = uio_.readMasked(ADDR_VERSION, MASK_VERSION);
   pflib_log(debug) << "fw version: 0x" << hex(fw_version_) << std::endl;
 }
@@ -200,8 +202,10 @@ void FiberlessCapture::bufferStatus(int ilink, bool& empty, bool& full) {
   empty = true;
   full = true;  // implausible
   if (ilink < 0 || ilink >= DAQ::nlinks()) return;
-  pflib_log(debug) << ilink << " buffer status: " << EvtBufferStatus(
-    uio_.read(ADDR_LINK_STATUS_BASE + ADDR_OFFSET_BUFSTATUS + ilink * 2));
+  pflib_log(debug) << ilink << " buffer status: "
+                   << EvtBufferStatus(uio_.read(ADDR_LINK_STATUS_BASE +
+                                                ADDR_OFFSET_BUFSTATUS +
+                                                ilink * 2));
   uint32_t ifl =
       uio_.readMasked(ADDR_LINK_STATUS_BASE + ADDR_OFFSET_BUFSTATUS + ilink * 2,
                       MASK_BUFFER_FULL);
@@ -249,7 +253,8 @@ std::map<std::string, uint32_t> FiberlessCapture::get_debug(uint32_t ask) {
   dbg["COUNT_L1A_BUFFER"] = uio_.readMasked(ADDR_COUNTERS, MASK_COUNT_L1A);
   for (int ilink{0}; ilink < 6; ilink++) {
     uint32_t buff_status_reg = uio_.read(ADDR_LINK_STATUS_BASE + 2 * ilink + 1);
-    pflib_log(debug) << "link " << ilink << " buffer status: " << EvtBufferStatus(buff_status_reg);
+    pflib_log(debug) << "link " << ilink
+                     << " buffer status: " << EvtBufferStatus(buff_status_reg);
     dbg[string_format("LINK%d_BUFFER_STATUS_REG", ilink)] = buff_status_reg;
   }
   return dbg;
