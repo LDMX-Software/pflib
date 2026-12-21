@@ -179,11 +179,14 @@ class FastControlCMS_MMap : public FastControl {
     ror_led.pack();
 
     // enable the BCR, L1As (in general)
-    pflib_log(debug) << "enabling orbit sync: " << hex(CTL_ENABLE_ORBITSYNC);
-    uio_.rmw(ADDR_CTL_REG, CTL_ENABLE_ORBITSYNC, CTL_ENABLE_ORBITSYNC);
-    pflib_log(debug) << "enabling l1as: " << hex(CTL_ENABLE_L1AS);
-    uio_.rmw(ADDR_CTL_REG, CTL_ENABLE_L1AS, CTL_ENABLE_L1AS);
     uint32_t ctl{uio_.read(ADDR_CTL_REG)};
+    pflib_log(debug) << "enabling orbit sync: " << hex(CTL_ENABLE_ORBITSYNC);
+    ctl |= CTL_ENABLE_ORBITSYNC;
+    pflib_log(debug) << "enabling l1as: " << hex(CTL_ENABLE_L1AS);
+    ctl |= CTL_ENABLE_L1AS;
+    uio_.write(ADDR_CTL_REG, ctl);
+    usleep(100);
+    ctl = uio_.read(ADDR_CTL_REG);
     pflib_log(debug) << "ctl reg: " << hex(ctl);
   }
 
