@@ -10,7 +10,9 @@
 #include "pflib/Exception.h"
 #include "pflib/FastControl.h"
 #include "pflib/logging/Logging.h"
+#include "pflib/packing/Hex.h"
 #include "pflib/zcu/UIO.h"
+using pflib::packing::hex;
 
 namespace pflib {
 
@@ -90,6 +92,9 @@ class Periodic {
 class FastControlCMS_MMap : public FastControl {
  public:
   FastControlCMS_MMap() : FastControl(), uio_("fastcontrol_axi", 4096) {
+    uint32_t ctl{uio_.read(ADDR_CTL_REG)}, ver{uio_.read(64)};
+    pflib_log(debug) << "ctl reg: " << hex(ctl);
+    pflib_log(debug) << "fc vers: " << hex(ver);
     pflib_log(debug) << "pedestal fast command: " << periodic(PEDESTAL);
     pflib_log(debug) << "charge fast command: " << periodic(CHARGE);
     pflib_log(debug) << "charge-l1a fast command: " << periodic(CHARGE_ROR);
@@ -174,8 +179,15 @@ class FastControlCMS_MMap : public FastControl {
     ror_led.pack();
 
     // enable the BCR, L1As (in general)
-    uio_.rmw(ADDR_CTL_REG, CTL_ENABLE_ORBITSYNC, CTL_ENABLE_ORBITSYNC);
-    uio_.rmw(ADDR_CTL_REG, CTL_ENABLE_L1AS, CTL_ENABLE_L1AS);
+    uint32_t ctl{uio_.read(ADDR_CTL_REG)};
+    pflib_log(debug) << "enabling orbit sync: " << hex(CTL_ENABLE_ORBITSYNC);
+    ctl |= CTL_ENABLE_ORBITSYNC;
+    pflib_log(debug) << "enabling l1as: " << hex(CTL_ENABLE_L1AS);
+    ctl |= CTL_ENABLE_L1AS;
+    uio_.write(ADDR_CTL_REG, ctl);
+    usleep(100);
+    ctl = uio_.read(ADDR_CTL_REG);
+    pflib_log(debug) << "ctl reg: " << hex(ctl);
   }
 
   void fc_enables_read(bool& overall, bool& external) override {
