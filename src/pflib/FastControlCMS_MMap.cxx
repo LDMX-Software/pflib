@@ -10,8 +10,8 @@
 #include "pflib/Exception.h"
 #include "pflib/FastControl.h"
 #include "pflib/logging/Logging.h"
-#include "pflib/zcu/UIO.h"
 #include "pflib/packing/Hex.h"
+#include "pflib/zcu/UIO.h"
 using pflib::packing::hex;
 
 namespace pflib {
