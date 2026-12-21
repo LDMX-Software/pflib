@@ -105,6 +105,20 @@ class TRIG {
    */
   std::vector<uint32_t> read_algo_output();
 
+  /**
+   * read one value of the STC decoding (linearization) LUT
+   *
+   * @param[in] channel STC channel the LUT belongs to
+   * @param[in] addr encoded STC value
+   */
+  virtual uint32_t get_decoder_lut(uint16_t channel, uint16_t addr);
+
+  /** write one value of the STC decoding (linearization) LUT */
+  virtual void set_decoder_lut(uint16_t channel, uint16_t addr, uint32_t val);
+
+  /// does the firmware have a single-shot gate for the external L1A?
+  virtual bool has_single_shot() const { return true; }
+
   virtual bool get_enable_single_shot() = 0;
   virtual int get_self_trigger_count() = 0;
   virtual void enable_single_shot(bool enable = true) = 0;

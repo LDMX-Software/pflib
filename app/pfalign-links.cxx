@@ -71,8 +71,10 @@ int main(int argc, char* argv[]) try {
       auto ilink = target.get<int>("ilink");
       auto boardmask = target.get<int>("boardmask", 0xf);
       auto dev = target.get<std::string>("dev", "/dev/datadev_0");
-      tgt.reset(pflib::makeTargetHcalBackplaneBittware(ilink, boardmask,
-                                                       dev.c_str()));
+      auto trig_host = target.get<std::string>("trig_host", "");
+      auto trig_port = target.get<int>("trig_port", 8192);
+      tgt.reset(pflib::makeTargetHcalBackplaneBittware(
+          ilink, boardmask, dev.c_str(), trig_host, trig_port));
 #else
       pflib_log(fatal) << "Target type '" << target_type << "' requires Rogue.";
       return 1;

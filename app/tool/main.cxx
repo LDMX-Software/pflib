@@ -390,10 +390,14 @@ int main(int argc, char* argv[]) {
       auto ilink = target.get<int>("ilink");
       auto boardmask = target.get<int>("boardmask", 0xf);
       auto dev = target.get<std::string>("dev", "/dev/datadev_0");
-      tgt.reset(pflib::makeTargetHcalBackplaneBittware(ilink, boardmask,
-                                                       dev.c_str()));
+      // APx of the HCal trigger path, empty for none
+      auto trig_host = target.get<std::string>("trig_host", "");
+      auto trig_port = target.get<int>("trig_port", 8192);
+      tgt.reset(pflib::makeTargetHcalBackplaneBittware(
+          ilink, boardmask, dev.c_str(), trig_host, trig_port));
       readout_cfg = pftool::State::CFG_HCALOPTO_BW;
-      pftool::root()->hide(ONLY_FIBERLESS | ONLY_ZCU);
+      pftool::root()->hide(ONLY_FIBERLESS | ONLY_ZCU |
+                           (tgt->trig() ? 0 : NEED_TRIG));
 #else
       pflib_log(fatal) << "Target type '" << target_type << "' requires Rogue.";
       return 1;
@@ -406,7 +410,7 @@ int main(int argc, char* argv[]) {
       auto rocmask = target.get<int>("rocmask", 0x3f);
       tgt.reset(pflib::makeTargetEcalSMMBittware(ilink, rocmask, dev.c_str()));
       readout_cfg = pftool::State::CFG_ECALOPTO_BW;
-      pftool::root()->hide(ONLY_FIBERLESS | ONLY_HCAL | ONLY_ZCU);
+      pftool::root()->hide(ONLY_FIBERLESS | ONLY_HCAL | ONLY_ZCU | NEED_TRIG);
 #else
       pflib_log(fatal) << "Target type '" << target_type << "' requires Rogue.";
       return 1;

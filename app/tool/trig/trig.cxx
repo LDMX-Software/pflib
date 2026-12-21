@@ -118,10 +118,10 @@ void trig(const std::string& cmd, Target* target) {
 }
 
 /**
- * ZCU trigger-specific stuff
+ * decoder LUT access
  */
 void ztrig(const std::string& cmd, Target* tgt) {
-  pflib::zcu::ZCUtrig* trig = dynamic_cast<pflib::zcu::ZCUtrig*>(tgt->trig());
+  pflib::TRIG* trig = tgt->trig();
   if (!trig) return;
 
   static uint16_t decoder_lut_addr = 0;
@@ -198,11 +198,11 @@ void setup(Target* tgt) {
 }
 
 namespace {
-// accessing the TRIGGER path only works on the ZCU
-// where we have hardware and firmware access to the TRIGGER stream
+// the TRIGGER path is on the ZCU itself or on an APx next to a Bittware,
+// the trigger capture readout only on the ZCU
 auto menu_trig =
     pftool::menu("TRIG", "TRIGGER functionalities", trig_render,
-                 ONLY_ZCU | NEED_FIBER)
+                 NEED_TRIG | NEED_FIBER)
         ->line("STATUS", "printout trigger settings", trig)
         ->line("PIPELINE", "set the pipeline depth for trigger capture", trig)
         ->line("SAMPLES_PER_L1A", "set number of samples to readout in an L1A",
@@ -211,21 +211,26 @@ auto menu_trig =
         ->line("ECONID", "set econ id", trig)
         ->line("RESET", "Reset trigger firmware blocks", trig)
         ->line("TIMEIN", "scan delay settings to timein trigger capture",
-               timein)
-        ->line("SELF_TRIG", "attempt to trigger on a charge pulse", self_trig)
+               timein, ONLY_ZCU)
+        ->line("SELF_TRIG", "attempt to trigger on a charge pulse", self_trig,
+               ONLY_ZCU)
         ->line(
             "SETUP",
             "apply time offset parameters deduced from TIMEIN and/or SELF_TRIG",
-            setup)
-        ->line("WATCH_RUN", "collect data following self-trigger", watch_run)
-        ->line("EVENT_SPY", "attempt to read the last captured event", trig)
+            setup, ONLY_ZCU)
+        ->line("WATCH_RUN", "collect data following self-trigger", watch_run,
+               ONLY_ZCU)
+        ->line("EVENT_SPY", "attempt to read the last captured event", trig,
+               ONLY_ZCU)
         ->line("DECODER_LUT_READ", "read a value from the decoding LUT", ztrig)
         ->line("DECODER_LUT_WRITE", "write a value from the decoding LUT",
                ztrig)
         ->line("DECODER_LUT_INIT", "initialize the entire decoding LUT", ztrig);
 
 auto menu_expert =
-    menu_trig->submenu("EXPERT", "low-level commands for debugging behavior")
+    menu_trig
+        ->submenu("EXPERT", "low-level commands for debugging behavior", 0,
+                  ONLY_ZCU)
         ->line("SW_L1A", "send a single L1A from software",
                [](Target* tgt) { tgt->fc().sendL1A(); })
         ->line("SW_ROR", "send a RoR from software",
@@ -245,13 +250,14 @@ auto menu_algo =
 auto menu_align =
     menu_trig->submenu("ALIGN", "debug trigger elink alignment")
         ->line("READ", "view alignment capture buffer after a link reset",
-               align)
+               align, ONLY_ZCU)
         ->line("STATUS", "printout settings and status", trig)
         ->line("RESET", "reset link aligner firmware block", align)
         ->line("SETUP", "all-link capture delay", align);
 
 auto menu_histo =
-    menu_trig->submenu("HISTO", "view and debug firmware histograms")
+    menu_trig
+        ->submenu("HISTO", "view and debug firmware histograms", 0, ONLY_ZCU)
         ->line("READ", "read a histogram of an STC", histo)
         ->line("DEBUG", "fill a known value into a test histogram", histo)
         ->line("CLEAR", "clear all of the histograms", histo)

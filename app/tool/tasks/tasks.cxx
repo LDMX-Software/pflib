@@ -26,6 +26,7 @@
 #include "set_toa.h"
 #include "set_zs_thresholds.h"
 #include "setup/check_lpgbt_backend.h"
+#include "setup/hcal_apx_trig.h"
 #include "setup/scl_delay_scan.h"
 #include "toa_scan.h"
 #include "toa_vref_scan.h"
@@ -138,6 +139,9 @@ auto menu_setup_tasks =
               }
             })
         ->line("CHECK_LPGBT_BACKEND", "check lpGBT-Backend data pipeline",
-               check_lpgbt_backend);
+               check_lpgbt_backend)
+        ->line("HCAL_APX_TRIG",
+               "align the APx HCal trigger path, load its LUT and settings",
+               hcal_apx_trig, NEED_TRIG | ONLY_HCAL);
 
 }  // namespace
