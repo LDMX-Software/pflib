@@ -3,4 +3,4 @@ target:
   ilink: 0
   dev: "/dev/datadev_2"
   boardmask: 0b1111 # all four HGCROCs (HGCROC1 added 18-Nov)
-calib: config/calib/hcal-backplane-esa/2026-11-18.yaml
+calib: config/calib/hcal-backplane-esa/2026-12-21.yaml
