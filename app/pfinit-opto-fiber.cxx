@@ -120,13 +120,33 @@ int main(int argc, char* argv[]) try {
     targets[i].from_yaml(configs[i]);
   }
 
+  bool any_fail = false;
+  static constexpr uint32_t BX_CLK = 0x9117;
   for (const auto& tgt : targets) {
     printf("%s DATA Opto Fiber Status\n", tgt.name.c_str());
     tgt.olink_data->print_status();
+    auto info = tgt.olink_data->opto_rates();
+    uint32_t tgt_bx_clk{info["BX_CLK"]};
+    // allow some movement in last digit (0.001 MHz) since
+    // there can be some jitter that is not a problem
+    if (abs(tgt_bx_clk - BX_CLK) > 1) {
+      any_fail = true;
+      pflib_log(error) << tgt.name << " BX_CLK = 0x"
+                       << std::hex << tgt_bx_clk << std::dec
+                       << " is not the expected value 0x"
+                       << std::hex << BX_CLK << std::dec;
+      if (tgt.bittware) {
+        pflib_log(info) << "you probably forgot to re-enable the FcMini block of the firmware after a new firmware load";
+      } else {
+        pflib_log(info) << "you need to use app/set_refclk.py to make sure the clock generator is accurate";
+      }
+    } else {
+      pflib_log(debug) << "good BX_CLK for " << tgt.name;
+    }
   }
+  if (any_fail) return 1;
 
   pflib_log(info) << "reseting DATA fiber where slow control is";
-  bool any_fail = false;
   for (const auto& tgt : targets) {
     tgt.olink_data->reset_link();
     auto info = tgt.olink_data->opto_status();
