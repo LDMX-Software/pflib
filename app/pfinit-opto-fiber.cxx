@@ -8,54 +8,6 @@
 #include "pflib/lpGBT.h"
 #include "pflib/lpgbt/lpGBT_standard_configs.h"
 
-// TODO: move to OptoLink to share between app/lpgbt and here
-void print_opto_status(pflib::OptoLink& olink) {
-  printf("Polarity -- TX: %d  RX: %d\n", olink.get_tx_polarity(),
-         olink.get_rx_polarity());
-  std::map<std::string, uint32_t> info;
-  info = olink.opto_status();
-  printf("Optical status:\n");
-  for (auto i : info) {
-    printf("  %-20s : 0x%04x\n", i.first.c_str(), i.second);
-  }
-  info = olink.opto_rates();
-  printf("Optical rates:\n");
-  for (auto i : info) {
-    printf("  %-20s : %.3f MHz (0x%04x)\n", i.first.c_str(), i.second / 1e3,
-           i.second);
-  }
-}
-
-// TODO: move to lpGBT to share between app/lpgbt and here
-void i2c_scan(int ibus, pflib::lpGBT& lpgbt) {
-  lpgbt.setup_i2c(ibus, 100);
-  for (int addr = 0; addr < 0x80; addr++) {
-    bool success = true;
-    char failchar;
-    lpgbt.start_i2c_read(ibus, addr);  // try reading a byte
-    try {
-      lpgbt.i2c_transaction_check(ibus, true);
-    } catch (pflib::Exception& e) {
-      if (e.name() == "I2CErrorNoCLK")
-        failchar = 'C';
-      else if (e.name() == "I2CErrorNoACK")
-        failchar = '-';
-      else if (e.name() == "I2CErrorSDALow")
-        failchar = '*';
-      else
-        failchar = '?';
-      //	printf(e.what());
-      success = false;
-    }
-    if ((addr % 0x10) == 0) printf("\n%02x ", addr);
-    if (success)
-      printf("%02x ", addr);
-    else
-      printf("%c%c ", failchar, failchar);
-  }
-  printf("\n");
-}
-
 // one-line countdown while the front end powers up
 void wait_for_power_up(int seconds) {
   const std::string label = "Waiting for the front end to power up";
@@ -168,13 +120,34 @@ int main(int argc, char* argv[]) try {
     targets[i].from_yaml(configs[i]);
   }
 
+  bool any_fail = false;
+  static constexpr uint32_t BX_CLK = 0x9117;
   for (const auto& tgt : targets) {
     printf("%s DATA Opto Fiber Status\n", tgt.name.c_str());
-    print_opto_status(*tgt.olink_data);
+    tgt.olink_data->print_status();
+    auto info = tgt.olink_data->opto_rates();
+    uint32_t tgt_bx_clk{info["BX_CLK"]};
+    // allow some movement in last digit (0.001 MHz) since
+    // there can be some jitter that is not a problem
+    if (abs(tgt_bx_clk - BX_CLK) > 1) {
+      any_fail = true;
+      pflib_log(error) << tgt.name << " BX_CLK = 0x" << std::hex << tgt_bx_clk
+                       << std::dec << " is not the expected value 0x"
+                       << std::hex << BX_CLK << std::dec;
+      if (tgt.bittware) {
+        pflib_log(info) << "you probably forgot to re-enable the FcMini block "
+                           "of the firmware after a new firmware load";
+      } else {
+        pflib_log(info) << "you need to use app/set_refclk.py to make sure the "
+                           "clock generator is accurate";
+      }
+    } else {
+      pflib_log(debug) << "good BX_CLK for " << tgt.name;
+    }
   }
+  if (any_fail) return 1;
 
   pflib_log(info) << "reseting DATA fiber where slow control is";
-  bool any_fail = false;
   for (const auto& tgt : targets) {
     tgt.olink_data->reset_link();
     auto info = tgt.olink_data->opto_status();
@@ -189,7 +162,7 @@ int main(int argc, char* argv[]) try {
 
   for (const auto& tgt : targets) {
     printf("%s DATA Opto Fiber Status\n", tgt.name.c_str());
-    print_opto_status(*tgt.olink_data);
+    tgt.olink_data->print_status();
   }
 
   // wait for power
@@ -209,7 +182,7 @@ int main(int argc, char* argv[]) try {
   any_fail = false;
   for (const auto& tgt : targets) {
     printf("%s DATA Opto Fiber Status\n", tgt.name.c_str());
-    print_opto_status(*tgt.olink_data);
+    tgt.olink_data->print_status();
     auto info = tgt.olink_data->opto_status();
     if (info["READY"] != 1) {
       pflib_log(error) << "board is not reporting READY";
@@ -263,9 +236,10 @@ int main(int argc, char* argv[]) try {
     // do i2c scan, Hcal uses Bus 0 and Bus 1 while Ecal only uses Bus 1
     if (tgt.hcal) {
       pflib_log(info) << "I2C Scan on Bus 0 of " << tgt.name;
+      tgt.lpgbt_ic->print_i2c_scan(0);
     }
     pflib_log(info) << "I2C Scan on Bus 1 of " << tgt.name;
-    i2c_scan(1, *tgt.lpgbt_ic);
+    tgt.lpgbt_ic->print_i2c_scan(1);
   }
 
   for (const auto& tgt : targets) {
@@ -275,7 +249,7 @@ int main(int argc, char* argv[]) try {
       tgt.olink_trig->run_linktrick();
       usleep(1000);
       pflib_log(info) << "TRIG Opto Fiber Status from " << tgt.name;
-      print_opto_status(*tgt.olink_trig);
+      tgt.olink_trig->print_status();
     }
   }
 
