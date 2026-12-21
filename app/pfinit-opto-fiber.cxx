@@ -131,14 +131,15 @@ int main(int argc, char* argv[]) try {
     // there can be some jitter that is not a problem
     if (abs(tgt_bx_clk - BX_CLK) > 1) {
       any_fail = true;
-      pflib_log(error) << tgt.name << " BX_CLK = 0x"
-                       << std::hex << tgt_bx_clk << std::dec
-                       << " is not the expected value 0x"
+      pflib_log(error) << tgt.name << " BX_CLK = 0x" << std::hex << tgt_bx_clk
+                       << std::dec << " is not the expected value 0x"
                        << std::hex << BX_CLK << std::dec;
       if (tgt.bittware) {
-        pflib_log(info) << "you probably forgot to re-enable the FcMini block of the firmware after a new firmware load";
+        pflib_log(info) << "you probably forgot to re-enable the FcMini block "
+                           "of the firmware after a new firmware load";
       } else {
-        pflib_log(info) << "you need to use app/set_refclk.py to make sure the clock generator is accurate";
+        pflib_log(info) << "you need to use app/set_refclk.py to make sure the "
+                           "clock generator is accurate";
       }
     } else {
       pflib_log(debug) << "good BX_CLK for " << tgt.name;
