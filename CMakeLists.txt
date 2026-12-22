@@ -174,6 +174,13 @@ if (${Rogue_FOUND})
     src/pflib/bittware/HcalBackplane.cxx
     src/pflib/bittware/EcalSMM.cxx
     )
+  # pflib links rogue-core through APxMemBlock
+  string(REPLACE "v" "" version_no_v "${ROGUE_VERSION}")
+  if (version_no_v VERSION_GREATER "6.6.2")
+    set_source_files_properties(src/pflib/bittware/APxMemBlock.cxx
+      src/pflib/python/bindings.cxx
+      PROPERTIES COMPILE_DEFINITIONS NEED_ROGUE_NUMPY=1)
+  endif()
 endif()
 
 add_library(pflib SHARED ${pflib_src})

@@ -5,6 +5,10 @@
 
 #include "bindings.h"
 
+#ifdef NEED_ROGUE_NUMPY
+#include <rogue/numpy.h>
+#endif
+
 #include "logging.h"
 #include "packing.h"
 #include "pflib/Exception.h"
@@ -138,6 +142,11 @@ if its still around it should not be present in any Rogue Run Control code.
 )DOC";
 
 BOOST_PYTHON_MODULE(pypflib) {
+#ifdef NEED_ROGUE_NUMPY
+  // rogue-core uses the numpy pointer of whichever library was loaded first,
+  // without this "import pypflib" before "import pyrogue" crashes
+  if (_import_array() < 0) bp::throw_error_already_set();
+#endif
   setup_version();
   setup_logging();
   setup_packing();

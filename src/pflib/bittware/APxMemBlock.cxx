@@ -1,5 +1,9 @@
 #include "pflib/bittware/APxMemBlock.h"
 
+#ifdef NEED_ROGUE_NUMPY
+// defines the numpy symbol that librogue-core leaves undefined
+#include <rogue/numpy.h>
+#endif
 #include <rogue/Helpers.h>
 #include <rogue/interfaces/memory/Constants.h>
 #include <rogue/protocols/packetizer/Application.h>
