@@ -275,7 +275,7 @@ void APxTrig::set_decoder_lut(uint16_t channel, uint16_t addr, uint32_t val) {
 uint32_t APxTrig::lut_value(uint32_t code, int floor, double scale) {
   // 5E+4M as ldmx_hcal.decode5e4m (no half-LSB offset)
   uint32_t e = (code >> 4) & 0x1f, m = code & 0xf;
-  double lin = (e == 0) ? m : static_cast<double>((0x10 | m) << (e - 1));
+  double lin = (e == 0) ? m : static_cast<double>((0x10ull | m) << (e - 1));
   double v = std::round(std::max(lin - floor, 0.) / scale);
   return static_cast<uint32_t>(std::min(v, 65535.));
 }
