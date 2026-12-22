@@ -1,0 +1,20 @@
+# HCal trigger on the APx: settings, alignment, LUT, OR rate; after econt-bringup.pfl
+# needs trig_host in the target yaml, not while run control holds the APx link
+# ./build/pftool -s scripts/esa26/hcal-apx-trig.pfl config/pftool/hcal-backplane-esa.yaml < /dev/null
+TASKS
+SETUP
+HCAL_APX_TRIG
+# run control trigger yaml, none = keep the APx settings
+/u1/ldmx/ldmx-firmware/software/config/HcalTrigEsa26Thr100.yml
+# ECON-T link reset pattern
+0x526
+# align capture wait
+41
+# ResetDecoders first?
+Y
+# LUT floor
+4
+# seconds for the OR rate
+5
+EXIT
+EXIT
