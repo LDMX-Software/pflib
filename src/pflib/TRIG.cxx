@@ -36,4 +36,13 @@ std::vector<uint32_t> TRIG::read_algo_output() {
   return event;
 }
 
+uint32_t TRIG::get_decoder_lut(uint16_t channel, uint16_t addr) {
+  PFEXCEPTION_RAISE("NoImpl", "This TRIG has no decoder LUT access.");
+  return 0;
+}
+
+void TRIG::set_decoder_lut(uint16_t channel, uint16_t addr, uint32_t val) {
+  PFEXCEPTION_RAISE("NoImpl", "This TRIG has no decoder LUT access.");
+}
+
 }  // namespace pflib

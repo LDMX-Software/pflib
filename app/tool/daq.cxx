@@ -70,7 +70,7 @@ static void daq_setup(const std::string& cmd, Target* pft) {
         extl1a = pftool::readline_bool("Enable external/central L1A? ", extl1a);
       }
       auto trig = pft->trig();
-      if (extl1a and trig) {
+      if (extl1a and trig and trig->has_single_shot()) {
         bool single_shot = pftool::readline_bool(
             "Gate the external L1A with single-shot mode? ",
             trig->get_enable_single_shot());

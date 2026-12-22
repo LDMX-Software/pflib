@@ -1,5 +1,6 @@
 #include "pflib/HcalBackplane.h"
 
+#include "pflib/bittware/APxTrig.h"
 #include "pflib/bittware/bittware_FastControl.h"
 #include "pflib/bittware/bittware_daq.h"
 #include "pflib/bittware/bittware_elinks.h"
@@ -17,7 +18,8 @@ class HcalBackplaneBW : public HcalBackplane {
   mutable logging::logger the_log_{logging::get("HcalBackplaneBW")};
 
  public:
-  HcalBackplaneBW(int itarget, uint8_t board_mask, const char* dev) {
+  HcalBackplaneBW(int itarget, uint8_t board_mask, const char* dev,
+                  const std::string& trig_host, int trig_port) {
     auto daq_olink =
         std::make_shared<pflib::bittware::BWOptoLink>(itarget, dev);
     opto_["DAQ"] = daq_olink;
@@ -38,6 +40,12 @@ class HcalBackplaneBW : public HcalBackplane {
     daq_ = std::make_unique<bittware::HcalBackplaneBW_Capture>(dev, itarget);
 
     fc_ = std::make_shared<bittware::BWFastControl>(dev);
+
+    // trigger path on the APx, connects on first use
+    if (not trig_host.empty()) {
+      trig_ = std::make_unique<bittware::APxTrig>(trig_host, trig_port);
+      trig_->set_l1a_per_ror(daq().samples_per_ror());
+    }
   }
 
   virtual void softResetROC(int which) override {
@@ -120,8 +128,10 @@ class HcalBackplaneBW : public HcalBackplane {
 };
 
 Target* makeTargetHcalBackplaneBittware(int ilink, uint8_t board_mask,
-                                        const char* dev) {
-  return new HcalBackplaneBW(ilink, board_mask, dev);
+                                        const char* dev,
+                                        const std::string& trig_host,
+                                        int trig_port) {
+  return new HcalBackplaneBW(ilink, board_mask, dev, trig_host, trig_port);
 }
 
 }  // namespace pflib

@@ -38,6 +38,8 @@ static const unsigned int ONLY_FIBERLESS = 0b10u;
 static const unsigned int ONLY_HCAL = 0b100u;
 /// category for commands that only make sense on the ZCU
 static const unsigned int ONLY_ZCU = 0b1000u;
+/// category for commands that need a TRIG interface (target->trig())
+static const unsigned int NEED_TRIG = 0b10000u;
 
 /**
  * The type of menu we are constructing

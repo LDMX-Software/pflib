@@ -207,8 +207,15 @@ class Target {
 
 Target* makeTargetFiberless();
 Target* makeTargetHcalBackplaneZCU(int ilink, uint8_t board_mask);
+/**
+ * @param[in] trig_host APx IP address of the HCal trigger path,
+ * empty for no TRIG
+ * @param[in] trig_port UDP port of the APx SRP endpoint
+ */
 Target* makeTargetHcalBackplaneBittware(int ilink, uint8_t board_mask,
-                                        const char* dev);
+                                        const char* dev,
+                                        const std::string& trig_host = "",
+                                        int trig_port = 8192);
 Target* makeTargetEcalSMMZCU(int ilink, uint8_t roc_mask);
 Target* makeTargetEcalSMMBittware(int ilink, uint8_t rocmask, const char* dev);
 
