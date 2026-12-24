@@ -171,6 +171,7 @@ if (${Rogue_FOUND})
     src/pflib/bittware/bittware_FastControl.cxx
     src/pflib/bittware/APxMemBlock.cxx
     src/pflib/bittware/APxTrig.cxx
+    src/pflib/bittware/align_econt_apx.cxx
     src/pflib/bittware/HcalBackplane.cxx
     src/pflib/bittware/EcalSMM.cxx
     )
