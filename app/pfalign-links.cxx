@@ -10,6 +10,10 @@
 #include "pflib/align_econ_rocs.h"
 #include "pflib/logging/Logging.h"
 
+#ifdef USE_ROGUE
+#include "pflib/bittware/align_econt_apx.h"
+#endif
+
 static pflib::logging::fixture f;
 static auto the_log_{pflib::logging::get("pfalign-links")};
 
@@ -198,6 +202,11 @@ int main(int argc, char* argv[]) try {
 
     // make sure the TRIG capture firmware is well configured
     auto trig = tgt->trig(0);
+    bool on_apx = false;
+#ifdef USE_ROGUE
+    auto apx = dynamic_cast<pflib::bittware::APxTrig*>(trig);
+    on_apx = (apx != nullptr);
+#endif
     if (trig == nullptr) {
       pflib_log(warn)
           << "no TRIG interface available, word alignment between "
@@ -222,7 +231,8 @@ int main(int argc, char* argv[]) try {
       if (pattern == 0) {
         pattern = LINK_RESET_PATTERN;
       }
-      // we want to bypass pattern matching during alignment
+      // the APx aligns by matching the pattern, so it cannot be bypassed
+      if (on_apx) bypass_pattern = false;
       trig->setup_alignment(new_delay, pattern, elinks_to_ignore,
                             bypass_pattern);
       pflib_log(info) << "trig align delay: " << new_delay << " pattern: 0x"
@@ -245,16 +255,31 @@ int main(int argc, char* argv[]) try {
 
       // word alignment between ECON and lpGBT requires
       // ability to capture words from the lpGBT, only
-      // possible for DATA path or TRIG path on ZCU
+      // possible for DATA path or TRIG path on ZCU,
+      // the APx aligns all ECON-Ts together after this loop
       if (iecon == 0 or on_zcu) {
         align_econ_lpgbt_word(tgt.get(), iecon, false,
                               (iecon == 0) ? IDLE_PATTERN : LINK_RESET_PATTERN,
                               is_hcal);
+#ifdef USE_ROGUE
+      } else if (on_apx) {
+        pflib::bittware::set_econt_word_position(tgt.get(), iecon);
+#endif
       } else {
         pflib_log(warn) << "unable to word-align ECON " << iecon
                         << " with its TRIG lpGBT";
       }
     }
+
+#ifdef USE_ROGUE
+    if (on_apx) {
+      if (not pflib::bittware::align_econt_apx(tgt.get(), *apx, true)) {
+        pflib_log(fatal) << "unable to word-align the ECON-Ts with the APx";
+        return 1;
+      }
+      pflib_log(info) << "ECON-Ts word-aligned with the APx";
+    }
+#endif
   }
 
   return 0;
