@@ -28,8 +28,8 @@ class HcalECONTRocSTCMapping {
    * which trigger channel the input ROC channel goes to
    *
    * The ROC channels are summed into Trigger Cells (TCs) in groups of 4
-   * (for the Hcal) and channels whose index is equal to 8 modulo 9 are
-   * ignored in the sum-by-4 configuration.
+   * (for the Hcal). The sum-by-4 configuration ignores channels 8, 17, 18
+   * and 27 of each half of the ROC (measured with charge injection).
    * The TCs are then grouped together in groups of 4 to be sent along
    * the trigger channels to the ECON-T.
    *

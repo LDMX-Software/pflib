@@ -9,11 +9,15 @@ HcalECONTRocSTCMapping::HcalECONTRocSTCMapping(
 int HcalECONTRocSTCMapping::toROCTrigChannel(int ch) {
   // some channels are ignored in the sum-by-4 configuration and not
   // included in any TC
-  if (ch % 9 == 8) return -1;
+  // (last of each 9 in channels 0-17, first of each 9 in channels 18-35)
+  bool second_quarter = (ch % 36) >= 18;
+  int i_ch = ch % 9;
+  if (i_ch == (second_quarter ? 0 : 8)) return -1;
+  if (second_quarter) i_ch -= 1;
   // we can calculate the TC index the channel ends up in with an ugly formula
   // where the division is intentionally integer division
   // (multiple channels ends up in the same TC)
-  int roc_tc = 2 * (ch / 9) + ((ch % 9) / 4);
+  int roc_tc = 2 * (ch / 9) + (i_ch / 4);
   // four TCs are included in one trig channel
   // so again integer division intentionally grouping many TCs
   return roc_tc / 4;
