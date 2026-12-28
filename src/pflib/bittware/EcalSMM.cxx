@@ -1,4 +1,5 @@
 #include "pflib/EcalSingleModuleMotherboard.h"
+#include "pflib/bittware/APxTrig.h"
 #include "pflib/bittware/bittware_FastControl.h"
 #include "pflib/bittware/bittware_daq.h"
 #include "pflib/bittware/bittware_elinks.h"
@@ -15,7 +16,8 @@ class EcalSMMTargetBW : public EcalSingleModuleMotherboard {
   mutable logging::logger the_log_{logging::get("EcalSMMBW")};
 
  public:
-  EcalSMMTargetBW(int itarget, uint8_t roc_mask, const char* dev) {
+  EcalSMMTargetBW(int itarget, uint8_t roc_mask, const char* dev,
+                  const std::string& trig_host, int trig_port) {
     using namespace pflib::bittware;
     // first, setup the optical links
     auto daq_olink = std::make_shared<BWOptoLink>(itarget, dev);
@@ -33,6 +35,12 @@ class EcalSMMTargetBW : public EcalSingleModuleMotherboard {
     elinks_ = std::make_unique<OptoElinksBW>(itarget, dev);
     daq_ = std::make_unique<bittware::HcalBackplaneBW_Capture>(dev, itarget);
     fc_ = std::make_shared<bittware::BWFastControl>(dev);
+
+    // trigger path on the APx, connects on first use
+    if (not trig_host.empty()) {
+      trig_ = std::make_unique<bittware::APxTrig>(trig_host, trig_port);
+      trig_->set_l1a_per_ror(daq().samples_per_ror());
+    }
   }
 
   virtual Elinks& elinks() override { return *elinks_; }
@@ -59,9 +67,9 @@ class EcalSMMTargetBW : public EcalSingleModuleMotherboard {
   std::shared_ptr<pflib::bittware::BWFastControl> fc_;
 };
 
-Target* makeTargetEcalSMMBittware(int ilink, uint8_t roc_mask,
-                                  const char* dev) {
-  return new EcalSMMTargetBW(ilink, roc_mask, dev);
+Target* makeTargetEcalSMMBittware(int ilink, uint8_t roc_mask, const char* dev,
+                                  const std::string& trig_host, int trig_port) {
+  return new EcalSMMTargetBW(ilink, roc_mask, dev, trig_host, trig_port);
 }
 
 }  // namespace pflib

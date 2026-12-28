@@ -19,10 +19,14 @@ static constexpr uint64_t RAW_DAQ = APP + 0x100000;
 static constexpr uint64_t TRIG_DAQ = APP + 0x101000;
 static constexpr uint64_t HIGH_PEAK = APP + 0x102000;
 static constexpr uint64_t DECODER = APP + 0x103000;
+// CaloLayerCoincidence, only in firmware with ECal lanes
+static constexpr uint64_t COINC = APP + 0x104000;
 
 // HcalDataRx command bits at RX + 0x008
 static constexpr uint32_t CMD_RESET_DECODERS = 0x1;
 static constexpr uint32_t CMD_ARM_ALIGNERS = 0x2;
+static constexpr uint32_t CMD_ECAL_RESET_DECODERS = 0x4;
+static constexpr uint32_t CMD_ECAL_ARM_ALIGNERS = 0x8;
 
 // lane registers, relative to lane_base
 static constexpr uint32_t LANE_SPY_INDEX = 0x00;
@@ -32,6 +36,7 @@ static constexpr uint32_t LANE_IGNORE = 0x0C;
 static constexpr uint32_t LANE_RATES = 0x10;
 static constexpr uint32_t LANE_WAITING = 0x30;
 static constexpr uint32_t LANE_BC0 = 0x38;
+static constexpr uint32_t LANE_BX_HOLD = 0x40;
 
 // HcalEcontDecoder LUT registers
 static constexpr uint32_t LUT_CONF = 0x00;
@@ -69,7 +74,9 @@ named_registers() {
       {"HighPeakTrigger.NumStc", {HIGH_PEAK + 0x04, 0xff00}},
       {"HighPeakTrigger.TrigCount", {HIGH_PEAK + 0x08, 0xffffffff}},
       {"HcalEcontDecoder.NumLanes", {DECODER + LUT_SIZE, 0xff}},
-      {"HcalEcontDecoder.NumStc", {DECODER + LUT_SIZE, 0xff00}}};
+      {"HcalEcontDecoder.NumStc", {DECODER + LUT_SIZE, 0xff00}},
+      {"CaloLayerCoincidence.EcalLaneMask", {COINC + 0x04, 0x70000}},
+      {"CaloLayerCoincidence.NumEcalLanes", {COINC + 0x14, 0xff}}};
   return regs;
 }
 
@@ -79,8 +86,16 @@ APxTrig::APxTrig(const std::string& host, int port)
 uint32_t APxTrig::lane_base(int lane) const { return RX + 0x100 * (lane + 1); }
 
 int APxTrig::n_lanes() const {
-  if (n_lanes_ < 0) n_lanes_ = mem_.readMasked(RX + 0x01C, 0xff00);
+  // HcalDataRx.NumLanes counts the ECal lanes too
+  if (n_lanes_ < 0) n_lanes_ = mem_.readMasked(HIGH_PEAK + 0x04, 0xff);
   return n_lanes_;
+}
+
+int APxTrig::n_ecal_lanes() const {
+  if (n_ecal_lanes_ < 0) {
+    n_ecal_lanes_ = mem_.readMasked(RX + 0x01C, 0xff00) - n_lanes();
+  }
+  return n_ecal_lanes_;
 }
 
 int APxTrig::n_stc() const {
@@ -112,20 +127,62 @@ void APxTrig::reset_alignment() {
   reset_decoders();
   // same 2 s as the run control, then wait for the lock
   usleep(2000000);
-  for (int lane{0}; lane < n_lanes(); lane++) {
-    int waited_ms = 0;
-    while (mem_.readMasked(lane_base(lane) + LANE_STATUS, 0x3) != 0x3) {
-      if (waited_ms > DECODER_LOCK_TIMEOUT_MS) {
-        pflib_log(warn) << "lane " << lane << " decoder not ready "
-                        << DECODER_LOCK_TIMEOUT_MS << " ms after reset";
-        break;
-      }
-      usleep(100000);
-      waited_ms += 100;
-    }
-  }
+  for (int lane{0}; lane < n_lanes(); lane++) wait_decoder(lane);
   arm_aligners();
   usleep(500000);
+}
+
+void APxTrig::wait_decoder(int lane) {
+  int waited_ms = 0;
+  while (mem_.readMasked(lane_base(lane) + LANE_STATUS, 0x3) != 0x3) {
+    if (waited_ms > DECODER_LOCK_TIMEOUT_MS) {
+      pflib_log(warn) << "lane " << lane << " decoder not ready "
+                      << DECODER_LOCK_TIMEOUT_MS << " ms after reset";
+      break;
+    }
+    usleep(100000);
+    waited_ms += 100;
+  }
+}
+
+void APxTrig::reset_ecal_decoders() {
+  mem_.write(RX + 0x008, CMD_ECAL_RESET_DECODERS);
+}
+
+void APxTrig::arm_ecal_aligners() {
+  mem_.write(RX + 0x008, CMD_ECAL_ARM_ALIGNERS);
+}
+
+void APxTrig::reset_ecal_alignment(int ecal_lane) {
+  reset_ecal_decoders();
+  usleep(2000000);
+  wait_decoder(n_lanes() + ecal_lane);
+  arm_ecal_aligners();
+  usleep(500000);
+}
+
+void APxTrig::reset_coinc_counts() { mem_.writeMasked(COINC, 0x100, 1); }
+
+APxTrig::EcalLaneStatus APxTrig::ecal_lane_status(int ecal_lane) {
+  if (ecal_lane < 0 or ecal_lane >= n_ecal_lanes()) {
+    PFEXCEPTION_RAISE("BadLane", pflib::utility::string_format(
+                                     "no ECal lane %d, the APx firmware has %d",
+                                     ecal_lane, n_ecal_lanes()));
+  }
+  EcalLaneStatus s;
+  int lane = n_lanes() + ecal_lane;
+  s.link = lane_status(lane);
+  uint32_t hold = mem_.read(lane_base(lane) + LANE_BX_HOLD);
+  s.bx_offset = hold & 0x7;
+  s.bx_locked = (hold & 0x100) != 0;
+  s.bx_late = (hold & 0x200) != 0;
+  uint64_t base = COINC + 0x100 + 0x20 * ecal_lane;
+  s.hits = mem_.read(base + 0x00);
+  s.words = mem_.read(base + 0x04);
+  s.header_errors = mem_.read(base + 0x08);
+  s.nonzero = mem_.read(base + 0x0C);
+  s.good = (mem_.read(base + 0x10) & 0x1) != 0;
+  return s;
 }
 
 void APxTrig::setup_alignment(int delay, uint16_t pattern,
@@ -309,6 +366,11 @@ APxTrig::Reg APxTrig::lookup(const std::string& name) const {
   if (std::regex_match(name, m, thr_re)) {
     int n = std::stoi(m[1]);
     return {HIGH_PEAK + 0x40 + 4 * (n / 4), 0xffu << (8 * (n % 4))};
+  }
+  static const std::regex ecal_re{
+      "CaloLayerCoincidence\\.EcalThreshold\\[([0-2])\\]"};
+  if (std::regex_match(name, m, ecal_re)) {
+    return {COINC + 0x18, 0xffu << (8 * std::stoi(m[1]))};
   }
   PFEXCEPTION_RAISE("BadRegister", "Unknown APx register '" + name + "'.");
   return {0, 0};

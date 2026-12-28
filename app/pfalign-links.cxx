@@ -53,6 +53,8 @@ int main(int argc, char* argv[]) try {
     auto target_type{target.get<std::string>("type")};
     bool is_hcal = false;
     bool on_zcu = false;
+    // ECal lane on the APx, -1 for none
+    int trig_lane = -1;
     std::unique_ptr<pflib::Target> tgt;
     if (target_type == "Fiberless" or target_type == "HcalFMC") {
       PFEXCEPTION_RAISE("BadConf",
@@ -89,7 +91,12 @@ int main(int argc, char* argv[]) try {
       auto ilink = target.get<int>("ilink");
       auto dev = target.get<std::string>("dev", "/dev/datadev_0");
       auto rocmask = target.get<int>("rocmask", 0x3f);
-      tgt.reset(pflib::makeTargetEcalSMMBittware(ilink, rocmask, dev.c_str()));
+      auto trig_host = target.get<std::string>("trig_host", "");
+      auto trig_port = target.get<int>("trig_port", 8192);
+      trig_lane =
+          target.get<int>("trig_lane", pflib::bittware::apx_ecal_lane(ilink));
+      tgt.reset(pflib::makeTargetEcalSMMBittware(ilink, rocmask, dev.c_str(),
+                                                 trig_host, trig_port));
 #else
       pflib_log(fatal) << "Target type '" << target_type << "' requires Rogue.";
       return 1;
@@ -98,6 +105,20 @@ int main(int argc, char* argv[]) try {
       PFEXCEPTION_RAISE("BadConf",
                         "Unrecognized target type '" + target_type + "'.");
     }
+
+    auto trig = tgt->trig(0);
+    bool on_apx = false;
+#ifdef USE_ROGUE
+    auto apx = dynamic_cast<pflib::bittware::APxTrig*>(trig);
+    on_apx = (apx != nullptr);
+    if (on_apx and not is_hcal and
+        (trig_lane < 0 or trig_lane >= apx->n_ecal_lanes())) {
+      pflib_log(fatal) << "no lane for this ECal layer on the APx (trig_lane "
+                       << trig_lane << ", firmware has " << apx->n_ecal_lanes()
+                       << " ECal lanes)";
+      return 1;
+    }
+#endif
 
     // basic configuration of ECONs
 
@@ -167,6 +188,12 @@ int main(int argc, char* argv[]) try {
 
       // LOAD the necessary link configuration onto the chip
       econ.applyParameters(parameters);
+#ifdef USE_ROGUE
+      // the APx checks the BX headers of the Best Choice format
+      if (on_apx and not is_hcal and iecon != 0) {
+        pflib::bittware::setup_ecal_econt(tgt.get(), iecon, LINK_RESET_PATTERN);
+      }
+#endif
 
       usleep(100);
 
@@ -201,12 +228,6 @@ int main(int argc, char* argv[]) try {
     if (fail) return 1;
 
     // make sure the TRIG capture firmware is well configured
-    auto trig = tgt->trig(0);
-    bool on_apx = false;
-#ifdef USE_ROGUE
-    auto apx = dynamic_cast<pflib::bittware::APxTrig*>(trig);
-    on_apx = (apx != nullptr);
-#endif
     if (trig == nullptr) {
       pflib_log(warn)
           << "no TRIG interface available, word alignment between "
@@ -263,7 +284,7 @@ int main(int argc, char* argv[]) try {
                               is_hcal);
 #ifdef USE_ROGUE
       } else if (on_apx) {
-        pflib::bittware::set_econt_word_position(tgt.get(), iecon);
+        pflib::bittware::set_econt_word_position(tgt.get(), iecon, is_hcal);
 #endif
       } else {
         pflib_log(warn) << "unable to word-align ECON " << iecon
@@ -273,7 +294,11 @@ int main(int argc, char* argv[]) try {
 
 #ifdef USE_ROGUE
     if (on_apx) {
-      if (not pflib::bittware::align_econt_apx(tgt.get(), *apx, true)) {
+      bool aligned =
+          is_hcal ? pflib::bittware::align_econt_apx(tgt.get(), *apx, true)
+                  : pflib::bittware::align_ecal_econt_apx(tgt.get(), *apx,
+                                                          trig_lane);
+      if (not aligned) {
         pflib_log(fatal) << "unable to word-align the ECON-Ts with the APx";
         return 1;
       }

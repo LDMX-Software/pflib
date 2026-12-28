@@ -84,7 +84,10 @@ class APxTrig : public TRIG {
   /// pulse ArmAligners (re-capture the spy, restart eLink alignment)
   void arm_aligners();
 
+  /// HCal lanes, the ECal lanes come after them
   int n_lanes() const;
+  /// ECal lanes, 0 for firmware without them
+  int n_ecal_lanes() const;
   /// STCs per lane
   int n_stc() const;
   uint32_t trig_count();
@@ -99,6 +102,25 @@ class APxTrig : public TRIG {
     std::vector<int> waiting_for_write, bc0_tick_count;
   };
   LaneStatus lane_status(int lane = 0);
+
+  /// pulse EcalResetDecoders and EcalArmAligners, all ECal lanes
+  void reset_ecal_decoders();
+  void arm_ecal_aligners();
+  /// as reset_alignment for the ECal lanes, waits for the given one
+  void reset_ecal_alignment(int ecal_lane);
+
+  /// status of one ECal lane, the counts are since reset_coinc_counts
+  struct EcalLaneStatus {
+    LaneStatus link;
+    /// BX headers in sequence
+    bool good;
+    int bx_offset;
+    bool bx_locked, bx_late;
+    uint32_t hits, words, header_errors, nonzero;
+  };
+  EcalLaneStatus ecal_lane_status(int ecal_lane);
+  /// clear all counters of CaloLayerCoincidence
+  void reset_coinc_counts();
 
   /**
    * named register access, names as in the ldmx_hcal device tree
@@ -128,9 +150,10 @@ class APxTrig : public TRIG {
   };
   Reg lookup(const std::string& name) const;
   uint32_t lane_base(int lane) const;
+  void wait_decoder(int lane);
 
   mutable APxMemBlock mem_;
-  mutable int n_lanes_{-1}, n_stc_{-1};
+  mutable int n_lanes_{-1}, n_ecal_lanes_{-1}, n_stc_{-1};
   mutable logging::logger the_log_;
 };
 

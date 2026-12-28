@@ -217,7 +217,10 @@ Target* makeTargetHcalBackplaneBittware(int ilink, uint8_t board_mask,
                                         const std::string& trig_host = "",
                                         int trig_port = 8192);
 Target* makeTargetEcalSMMZCU(int ilink, uint8_t roc_mask);
-Target* makeTargetEcalSMMBittware(int ilink, uint8_t rocmask, const char* dev);
+/// trig_host, trig_port as for the HcalBackplane, needs ECal lanes in the APx
+Target* makeTargetEcalSMMBittware(int ilink, uint8_t rocmask, const char* dev,
+                                  const std::string& trig_host = "",
+                                  int trig_port = 8192);
 
 }  // namespace pflib
 

@@ -10,14 +10,20 @@ class Target;
 
 namespace bittware {
 
+/// word position measured on the ECal L0 module
+static constexpr int ECAL_WORD_POSITION = 17;
+
 /**
- * set the output word position of an HCal ECON-T
+ * set the output word position of an ECON-T
  *
  * The APx aligners match whole words only, and their spy does not see the
  * link reset sent by the Bittware, so the position cannot be scanned as in
  * align_econ_lpgbt_word.
+ *
+ * @param[in] position same for all eTx, -1 for the known value
  */
-void set_econt_word_position(Target* tgt, int iecon);
+void set_econt_word_position(Target* tgt, int iecon, bool is_hcal,
+                             int position = -1);
 
 /**
  * word alignment between the HCal ECON-Ts and the APx
@@ -32,6 +38,31 @@ void set_econt_word_position(Target* tgt, int iecon);
  * @return true if all lanes are aligned
  */
 bool align_econt_apx(Target* tgt, APxTrig& apx, bool reset_decoders);
+
+/**
+ * ECal lane of the APx that receives the TRIG fiber of an optical link
+ *
+ * ESA cabling, firmware with three lanes: L3, L0, L1. L2 has no lane.
+ *
+ * @return -1 if the link has no lane
+ */
+int apx_ecal_lane(int ilink);
+
+/**
+ * ECON-T of an ECal module as EcalEcontLayerHit in the APx firmware needs it:
+ * Best Choice on six eTx with the sum of all trigger cells, only the eRx of
+ * the active ROCs, the link reset pattern of the aligners
+ */
+void setup_ecal_econt(Target* tgt, int iecon, uint32_t link_reset_pattern);
+
+/**
+ * word alignment between an ECal ECON-T and its lane of the APx
+ *
+ * As align_econt_apx, always with a reset of the ECal decoders. The link
+ * reset goes to all ECal layers, the aligners of all ECal lanes are re-armed.
+ * Checks the sequence of the BX headers too.
+ */
+bool align_ecal_econt_apx(Target* tgt, APxTrig& apx, int ecal_lane);
 
 }  // namespace bittware
 }  // namespace pflib
