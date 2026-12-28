@@ -135,7 +135,7 @@ auto menu_setup_tasks =
                 idle_pattern =
                     pftool::readline_int("Idle pattern: ", idle_pattern, true);
                 pflib::align_econ_lpgbt_word(tgt, iecon, check_all_phases,
-                                             is_hcal, idle_pattern);
+                                             idle_pattern, is_hcal);
               }
             })
         ->line("CHECK_LPGBT_BACKEND", "check lpGBT-Backend data pipeline",
