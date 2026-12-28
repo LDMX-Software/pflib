@@ -26,16 +26,18 @@ namespace pflib::packing {
  * - [27:20] = Sum TC
  * - [19: 0] = Ch Map [47:28]
  * eTx 1
- * - [31:3] = Ch Map [27:0]
- * - [2:0] = Q TC1 [6:4]
+ * - [31:4] = Ch Map [27:0]
+ * - [3:0] = Q TC1 [6:3]
  * eTx 2
- * - [31:28] = Q TC1 [3:0]
- * - [27:21] = Q TC2
- * - ... continue down in 6 bit increments
+ * - [31:29] = Q TC1 [2:0]
+ * - [28:22] = Q TC2
+ * - ... continue down in 7 bit increments, the last 6 bits are padding
  */
 class EcalECONTSample {
   mutable ::pflib::logging::logger the_log_{::pflib::logging::get("decoding")};
   static constexpr std::size_t N_TC = 18;
+  /// bits per transmitted TC (4E+3M)
+  static constexpr int N_TC_BITS = 7;
   std::array<int, N_TC> max_tc_;
   std::bitset<48> tc_ch_map_;
   int sum_;
