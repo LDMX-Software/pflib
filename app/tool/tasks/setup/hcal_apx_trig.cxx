@@ -9,6 +9,7 @@
 
 #ifdef USE_ROGUE
 #include "pflib/bittware/APxTrig.h"
+#include "pflib/bittware/align_econt_apx.h"
 #endif
 
 ENABLE_LOGGING();
@@ -58,49 +59,6 @@ static int apply_yaml(APxTrig& apx, const std::string& fname) {
   return n_set;
 }
 
-/// true if the lane is aligned and clean
-static bool check_lane(APxTrig& apx, int lane, uint8_t ignored) {
-  auto s = apx.lane_status(lane);
-  std::stringstream bc0;
-  int first_bc0 = -1;
-  bool bc0_equal = true;
-  for (int j{0}; j < APxTrig::ELINKS_PER_LANE; j++) {
-    bc0 << " " << s.bc0_tick_count[j];
-    if (ignored & (1 << j)) continue;
-    if (first_bc0 < 0) first_bc0 = s.bc0_tick_count[j];
-    if (s.bc0_tick_count[j] != first_bc0) bc0_equal = false;
-  }
-  pflib_log(info) << "lane " << lane << ": ready " << s.decoder_ready
-                  << " aligned " << s.aligned << " frames " << s.frame_rate
-                  << " fecErr " << s.fec_err_rate << " alignedData "
-                  << s.aligned_data_rate << " bc0" << bc0.str();
-  return s.decoder_ready and s.aligned and s.fec_err_rate == 0 and bc0_equal and
-         first_bc0 > 0;
-}
-
-/// arm the APx aligners, link reset the ECON-Ts, wait for alignment
-static bool align(Target* tgt, APxTrig& apx, bool reset_decoders) {
-  if (reset_decoders) {
-    apx.reset_alignment();
-  } else {
-    apx.arm_aligners();
-    usleep(500000);
-  }
-  tgt->fc().linkreset_econs();
-  int delay;
-  uint16_t pattern;
-  uint8_t ignored;
-  bool bypass;
-  apx.get_alignment_setup(delay, pattern, ignored, bypass);
-  // aligned within a few ms, rates update every second
-  usleep(1500000);
-  bool ok = true;
-  for (int lane{0}; lane < apx.n_lanes(); lane++) {
-    ok = check_lane(apx, lane, ignored) and ok;
-  }
-  return ok;
-}
-
 void hcal_apx_trig(Target* tgt) {
   auto apx = dynamic_cast<APxTrig*>(tgt->trig());
   if (not apx) {
@@ -146,12 +104,7 @@ void hcal_apx_trig(Target* tgt) {
   }
   apx->setup_alignment(wait, pattern, ignored, false);
 
-  bool aligned = align(tgt, *apx, reset_decoders);
-  if (not aligned) {
-    pflib_log(warn) << "TRIG lane not aligned, retry with ResetDecoders";
-    aligned = align(tgt, *apx, true);
-  }
-  if (not aligned) {
+  if (not pflib::bittware::align_econt_apx(tgt, *apx, reset_decoders)) {
     PFEXCEPTION_RAISE("NotAligned",
                       "APx TRIG lane not aligned: check the ECON-T bring-up "
                       "and the APx GTY (HcalTrig.py gty).");
