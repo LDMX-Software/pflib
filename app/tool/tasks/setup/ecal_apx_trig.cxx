@@ -9,8 +9,8 @@
 #include <sstream>
 
 #include "../set_zs_thresholds.h"
+#include "pflib/LinkResetMask.h"
 #include "pflib/align_econ_lpgbt.h"
-#include "pflib/align_econ_rocs.h"
 
 #ifdef USE_ROGUE
 #include "pflib/bittware/APxTrig.h"
@@ -33,32 +33,6 @@ static constexpr int DEFAULT_CAL = 2048;
 static constexpr int EMPTY_TC = 4;
 // a pedestal of 255 switches a channel off in the trigger
 static constexpr int CHANNEL_OFF = 255;
-
-/**
- * link resets only to one optical link while it exists; the masks survive
- * power cycles of the layers, so they always go back to 0
- */
-class LinkResetMask {
-  pflib::FastControl& fc_;
-
- public:
-  LinkResetMask(pflib::FastControl& fc, int ilink) : fc_{fc} {
-    int lr, l1a, calib, resets;
-    if (not fc_.fc_get_masks(lr, l1a, calib, resets)) {
-      PFEXCEPTION_RAISE("NoMasks",
-                        "The Bittware firmware has no fast control masks, the "
-                        "link resets would disturb the other layers.");
-    }
-    fc_.fc_set_masks(0xf & ~(1 << ilink), 0, 0, 0);
-  }
-  ~LinkResetMask() {
-    try {
-      fc_.fc_set_masks(0, 0, 0, 0);
-    } catch (const std::exception& e) {
-      pflib_log(error) << "fast control masks not cleared: " << e.what();
-    }
-  }
-};
 
 // "32-35,40" to a set of trigger cells
 static std::set<int> parse_cells(const std::string& spec) {
@@ -182,13 +156,19 @@ void ecal_apx_trig(Target* tgt) {
   bool bypass;
   apx->get_alignment_setup(wait, pattern, ignored, bypass);
 
+  pflib::LinkResetMask only_this_layer{tgt->fc(), ilink};
+  if (not only_this_layer.active()) {
+    PFEXCEPTION_RAISE("NoMasks",
+                      "The Bittware firmware has no fast control masks, the "
+                      "link resets would disturb the other layers.");
+  }
+
   auto& econ = tgt->econ(ECON_T);
   if (align) {
     pflib::bittware::setup_ecal_econt(tgt, ECON_T, pattern);
     run_mode(tgt);
     pflib::align_econ_lpgbt_bit(tgt, ECON_T, false, false);
-    LinkResetMask only_this_layer{tgt->fc(), ilink};
-    pflib::align_econ_rocs(tgt, ECON_T, false);
+    pflib::bittware::align_ecal_econt_rocs(tgt, ECON_T);
   }
 
   if (source != "KEEP") {
@@ -227,8 +207,8 @@ void ecal_apx_trig(Target* tgt) {
   bool aligned{false};
   for (int pos = std::max(position, 0);
        pos < (position < 0 ? 32 : position + 1) and not aligned; pos++) {
-    pflib::bittware::set_econt_word_position(tgt, ECON_T, false, pos);
-    aligned = pflib::bittware::align_ecal_econt_apx(tgt, *apx, lane);
+    aligned =
+        pflib::bittware::align_ecal_econt_apx(tgt, *apx, lane, ECON_T, pos);
     if (aligned) pflib_log(info) << "aligned at word position " << pos;
   }
   if (not aligned) {

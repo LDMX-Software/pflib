@@ -4,9 +4,11 @@
 
 #include <map>
 #include <sstream>
+#include <vector>
 
 #include "pflib/Exception.h"
 #include "pflib/Target.h"
+#include "pflib/align_econ_rocs.h"
 
 namespace pflib::bittware {
 
@@ -117,6 +119,18 @@ void setup_ecal_econt(Target* tgt, int iecon, uint32_t link_reset_pattern) {
   tgt->econ(iecon).applyParameters(parameters);
 }
 
+void align_ecal_econt_rocs(Target* tgt, int iecon) {
+  std::map<std::string, std::map<std::string, uint64_t>> parameters;
+  for (std::string half : {"0", "1"}) {
+    parameters["DIGITALHALF_" + half]["ADC_TH"] = 0;
+  }
+  for (int ch{0}; ch < 72; ch++) {
+    parameters["CH_" + std::to_string(ch)]["ADC_PEDESTAL"] = 0;
+  }
+  auto busy = tgt->tempApplyAllROCs(parameters);
+  align_econ_rocs(tgt, iecon, false);
+}
+
 static bool try_align_ecal(Target* tgt, APxTrig& apx, int ecal_lane) {
   // arming again without the reset can freeze a lane
   apx.reset_ecal_alignment(ecal_lane);
@@ -133,14 +147,42 @@ static bool try_align_ecal(Target* tgt, APxTrig& apx, int ecal_lane) {
   return s.good and s.words > 0 and s.header_errors == 0;
 }
 
-bool align_ecal_econt_apx(Target* tgt, APxTrig& apx, int ecal_lane) {
+/// eTx of an ECal lane without a BC0, their word did not match
+static std::vector<int> unmatched_etx(APxTrig& apx, int ecal_lane) {
+  auto s = apx.lane_status(apx.n_lanes() + ecal_lane);
+  std::vector<int> etxs;
+  for (int etx{0}; etx < ECAL_N_ETX; etx++) {
+    if (s.bc0_tick_count[etx] == 0) etxs.push_back(etx);
+  }
+  return etxs;
+}
+
+bool align_ecal_econt_apx(Target* tgt, APxTrig& apx, int ecal_lane, int iecon,
+                          int position) {
   if (ecal_lane < 0 or ecal_lane >= apx.n_ecal_lanes()) {
     PFEXCEPTION_RAISE("BadLane", "no ECal lane " + std::to_string(ecal_lane) +
                                      " in the APx firmware, it has " +
                                      std::to_string(apx.n_ecal_lanes()) +
                                      " ECal lanes");
   }
+  if (position < 0) position = ECAL_WORD_POSITION;
+  set_econt_word_position(tgt, iecon, false, position);
   if (try_align_ecal(tgt, apx, ecal_lane)) return true;
+  // the lpGBT can sample an eTx one bit earlier or later
+  for (int shift : {1, -1}) {
+    auto etxs = unmatched_etx(apx, ecal_lane);
+    // all unmatched: wrong position or no link
+    if (etxs.empty() or etxs.size() == ECAL_N_ETX) break;
+    for (int etx : etxs) {
+      int shifted = (position + shift + 32) % 32;
+      pflib_log(info) << "eTx " << etx << " not aligned, word position "
+                      << shifted;
+      tgt->econ(iecon).applyParameter(
+          "FORMATTERBUFFER", "GLOBAL_ALIGN_SERIALIZER_" + std::to_string(etx),
+          shifted);
+    }
+    if (try_align_ecal(tgt, apx, ecal_lane)) return true;
+  }
   pflib_log(warn) << "ECal lane not aligned, retry";
   return try_align_ecal(tgt, apx, ecal_lane);
 }

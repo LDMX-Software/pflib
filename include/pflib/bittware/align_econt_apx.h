@@ -56,13 +56,28 @@ int apx_ecal_lane(int ilink);
 void setup_ecal_econt(Target* tgt, int iecon, uint32_t link_reset_pattern);
 
 /**
+ * align_econ_rocs for an ECal ECON-T
+ *
+ * The phase training needs changing data, so the trigger pedestals and
+ * thresholds of the ROCs are 0 while it runs.
+ */
+void align_ecal_econt_rocs(Target* tgt, int iecon);
+
+/**
  * word alignment between an ECal ECON-T and its lane of the APx
  *
  * As align_econt_apx, always with a reset of the ECal decoders. The link
  * reset goes to all ECal layers, the aligners of all ECal lanes are re-armed.
  * Checks the sequence of the BX headers too.
+ *
+ * Sets the word position. The lpGBT can sample an eTx one bit earlier or later
+ * from one bit alignment to the next, then this eTx gets the position next to
+ * it.
+ *
+ * @param[in] position same for all eTx, -1 for the known value
  */
-bool align_ecal_econt_apx(Target* tgt, APxTrig& apx, int ecal_lane);
+bool align_ecal_econt_apx(Target* tgt, APxTrig& apx, int ecal_lane, int iecon,
+                          int position = -1);
 
 }  // namespace bittware
 }  // namespace pflib
