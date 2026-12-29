@@ -1,0 +1,2 @@
+# ADC sampling phase of L1-L3 (0-15); phase 6 breaks the L2 TOA in ROC1, 3, 4 and 5
+TOP: {PHASE_CK: 4, PHASE_STROBE: 0}
