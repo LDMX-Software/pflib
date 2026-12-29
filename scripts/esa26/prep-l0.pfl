@@ -1,5 +1,11 @@
-# run prep: L1OFFSET 63, run clear, 3 samples (SOI 1, ESA26 runs from 01-Dec), central L1As
+# run prep: ADC phase 6, L1OFFSET 63, run clear, 3 samples (SOI 1, ESA26 runs from 01-Dec), central L1As
 ROC
+LOAD
+config/esa26/phase-ck-6.yaml
+# chip defaults first?
+N
+# all ROCs?
+Y
 LOAD
 config/esa26/l1off-63.yaml
 # chip defaults first?

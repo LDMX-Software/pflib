@@ -1,0 +1,2 @@
+# ADC sampling phase of L0 (0-15); phase 4 gives more bad links on L0
+TOP: {PHASE_CK: 6, PHASE_STROBE: 0}

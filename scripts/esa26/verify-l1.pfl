@@ -5,7 +5,7 @@ VERIFY
 # calibration file (empty = calib in the pftool yaml)
 
 # settings files applied after it
-config/esa26/l1off-63.yaml
+config/esa26/l1off-63.yaml config/esa26/phase-ck-4.yaml
 # hard reset before them? Y: compare every register (no reset is done)
 Y
 # rewrite registers that differ?
