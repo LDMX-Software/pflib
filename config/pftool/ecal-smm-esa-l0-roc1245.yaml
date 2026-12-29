@@ -5,4 +5,7 @@ target:
   dev: "/dev/datadev_1"
   roc_i2c_khz: 200
   roc_i2c_scl_push_pull: 1
+  # APx for TASKS.SETUP.ECAL_APX_TRIG and pfalign-links (trig_lane overrides the lane),
+  # not while run control holds the APx link
+  #trig_host: "192.168.10.12"
 calib: config/calib/ecal-smm-esa-l0/2026-11-22-100V.yaml

@@ -352,7 +352,7 @@ int main(int argc, char* argv[]) {
       pflib_log(info) << "connecting from ZCU in Fiberless mode";
       tgt.reset(pflib::makeTargetFiberless());
       readout_cfg = pftool::State::CFG_HCALFMC;
-      pftool::root()->hide(NEED_FIBER);
+      pftool::root()->hide(NEED_FIBER | ONLY_ECAL);
     } else if (target_type == "HcalBackplaneZCU") {
       if (not is_fw_active(FW_SHORTNAME_UIO_ZCU)) {
         pflib_log(fatal) << "'" << FW_SHORTNAME_UIO_ZCU
@@ -368,7 +368,7 @@ int main(int argc, char* argv[]) {
       auto boardmask = target.get<int>("boardmask", 0xff);
       tgt.reset(pflib::makeTargetHcalBackplaneZCU(ilink, boardmask));
       readout_cfg = pftool::State::CFG_HCALOPTO_ZCU;
-      pftool::root()->hide(ONLY_FIBERLESS);
+      pftool::root()->hide(ONLY_FIBERLESS | ONLY_ECAL);
     } else if (target_type == "EcalSMMZCU") {
       if (not is_fw_active(FW_SHORTNAME_UIO_ZCU)) {
         pflib_log(fatal) << "'" << FW_SHORTNAME_UIO_ZCU
@@ -396,7 +396,7 @@ int main(int argc, char* argv[]) {
       tgt.reset(pflib::makeTargetHcalBackplaneBittware(
           ilink, boardmask, dev.c_str(), trig_host, trig_port));
       readout_cfg = pftool::State::CFG_HCALOPTO_BW;
-      pftool::root()->hide(ONLY_FIBERLESS | ONLY_ZCU |
+      pftool::root()->hide(ONLY_FIBERLESS | ONLY_ZCU | ONLY_ECAL |
                            (tgt->trig() ? 0 : NEED_TRIG));
 #else
       pflib_log(fatal) << "Target type '" << target_type << "' requires Rogue.";
@@ -408,7 +408,13 @@ int main(int argc, char* argv[]) {
       auto ilink = target.get<int>("ilink");
       auto dev = target.get<std::string>("dev", "/dev/datadev_0");
       auto rocmask = target.get<int>("rocmask", 0x3f);
-      tgt.reset(pflib::makeTargetEcalSMMBittware(ilink, rocmask, dev.c_str()));
+      // APx of the trigger path, empty for none; the TRIG menu stays hidden,
+      // it is for the HCal lanes
+      auto trig_host = target.get<std::string>("trig_host", "");
+      auto trig_port = target.get<int>("trig_port", 8192);
+      tgt.reset(pflib::makeTargetEcalSMMBittware(ilink, rocmask, dev.c_str(),
+                                                 trig_host, trig_port));
+      pftool::state.target_ilink = ilink;
       readout_cfg = pftool::State::CFG_ECALOPTO_BW;
       pftool::root()->hide(ONLY_FIBERLESS | ONLY_HCAL | ONLY_ZCU | NEED_TRIG);
 #else

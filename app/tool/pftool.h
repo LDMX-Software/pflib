@@ -40,6 +40,8 @@ static const unsigned int ONLY_HCAL = 0b100u;
 static const unsigned int ONLY_ZCU = 0b1000u;
 /// category for commands that need a TRIG interface (target->trig())
 static const unsigned int NEED_TRIG = 0b10000u;
+/// menus/commands that only make sense for the Ecal
+static const unsigned int ONLY_ECAL = 0b100000u;
 
 /**
  * The type of menu we are constructing
@@ -100,6 +102,8 @@ class pftool : public pflib::menu::Menu<Target*> {
     int iecon{0};
     /// index of link currently being interacted with
     int ilink{0};
+    /// optical link of the target, -1 if not needed
+    int target_ilink{-1};
     /// current format mode to use
     Target::DaqFormat daq_format_mode{Target::DaqFormat::SIMPLEROC};
     /// contributor ID of daq

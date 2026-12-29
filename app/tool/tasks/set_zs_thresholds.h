@@ -1,6 +1,16 @@
 #pragma once
 
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
 #include "../pftool.h"
+
+/// pedestal per (ROC, channel)
+using Peds = std::map<int, std::vector<double>>;
+/// masked (eRx, slot)
+using Masks = std::set<std::pair<int, int>>;
 
 /*
  * TASKS.SET_ZS_THRESHOLDS
@@ -19,3 +29,11 @@
  * and ECON.LOAD cannot reach them.
  */
 void set_zs_thresholds(Target* tgt);
+
+/// pass-through pedestal run: per channel mean of the clean events after
+/// dropping readouts far from the median, leaves the ECON-D in pass-through
+Peds run_pedestals(Target* tgt, pflib::ECON& econ, int nevents);
+/// expected_pedestal of a calibration set
+Peds calib_pedestals(Target* tgt, const std::string& fname);
+/// <eRx>_ZS_MASK_I_<slot> entries != 0 under ZS, other entries ignored
+Masks load_masks(const std::string& fname);

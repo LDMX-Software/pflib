@@ -1,0 +1,29 @@
+# ECal L0 trigger path up to the APx, after the bring-up of the layer, before prep-l0.pfl
+# needs trig_host in the target yaml, not while run control holds the APx link
+# ./build/pftool -s scripts/esa26/ecal-apx-trig.pfl config/pftool/ecal-smm-esa-l0-roc1245.yaml < /dev/null
+TASKS
+SETUP
+ECAL_APX_TRIG
+# ECal lane on the APx
+1
+# configure and align the ECON-T?
+Y
+# trigger pedestals
+RUN
+1000
+# channel mask file
+
+# ADC threshold
+8
+# trigger cells to switch off
+32-35,40-43
+# word position
+17
+# layer threshold, -1 = one step above empty
+-1
+# ECal lanes used by the APx
+0x2
+# seconds for the rates
+5
+EXIT
+EXIT

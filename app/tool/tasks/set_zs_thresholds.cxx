@@ -18,10 +18,6 @@ ENABLE_LOGGING();
 
 using Settings = std::map<std::string, std::map<std::string, uint64_t>>;
 using Packet = pflib::packing::MultiSampleECONDEventPacket;
-// pedestal per (ROC, channel)
-using Peds = std::map<int, std::vector<double>>;
-// masked (eRx, slot)
-using Masks = std::set<std::pair<int, int>>;
 
 // lpGBT I2C moves at most 16 bytes per transaction, 2 of them the address
 static constexpr std::size_t MAX_CHUNK = 14;
@@ -158,9 +154,7 @@ static bool clean(const Packet& ep, const std::set<int>& links) {
   return true;
 }
 
-// pass-through pedestal run: per channel mean of the clean events after
-// dropping readouts more than CLIP_ADC from the median
-static Peds run_pedestals(Target* tgt, pflib::ECON& econ, int nevents) {
+Peds run_pedestals(Target* tgt, pflib::ECON& econ, int nevents) {
   econ.applyParameter("ROCDAQCTRL", "GLOBAL_PASS_THRU_MODE", 1);
   auto data = task_run(tgt, nevents);
   const auto& mapping = tgt->getRocErxMapping();
@@ -209,7 +203,7 @@ static Peds run_pedestals(Target* tgt, pflib::ECON& econ, int nevents) {
   return ped;
 }
 
-static Peds calib_pedestals(Target* tgt, const std::string& fname) {
+Peds calib_pedestals(Target* tgt, const std::string& fname) {
   YAML::Node expected;
   try {
     expected = YAML::LoadFile(fname)["expected_pedestal"];
@@ -260,8 +254,7 @@ static std::map<int, int> parse_margin(const std::string& spec,
   return margin;
 }
 
-// <eRx>_ZS_MASK_I_<slot> entries != 0 under ZS, other entries ignored
-static Masks load_masks(const std::string& fname) {
+Masks load_masks(const std::string& fname) {
   YAML::Node node;
   try {
     node = YAML::LoadFile(fname);
